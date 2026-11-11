@@ -24,14 +24,14 @@ The integration checks that the gateway reaches a supported ventilation unit bef
 
 All entities belong to one device.
 
-- A fan. Its four speeds are the unit's presets: away (25 %), low (50 %), medium (75 %) and high (100 %). The **Auto** preset hands the speed to the unit. Choosing a speed turns auto mode off until you choose **Auto** again. The unit cannot be turned off over Modbus.
+- A fan. Its three speeds are the unit's levels: low (33 %), medium (66 %) and high (100 %). Its presets are **Auto**, which hands the speed to the unit, **Away**, and **Boost**, which Zehnder's app calls the party timer. Away and boost run on top of auto mode or a speed, which the unit returns to when they end. Choosing a speed turns auto mode off until you choose **Auto** again. The unit cannot be turned off over Modbus.
 - **Airflow**, and the temperature and humidity of the extract, exhaust, outdoor and supply air.
 - **Room temperature** and **Room humidity**, added once a room sensor reports.
 - **CO₂ zone 1** to **CO₂ zone 8**, each added once its zone reports a level.
 - **Filter days remaining**, and a **Filter** binary sensor that turns on when the filters are due.
 - **Error**, **Standby** and **ComfoHood** binary sensors, and **Active error 1** to **5** with the alarm names. Only the first alarm slot is enabled by default.
 - **Comfort temperature**, the temperature the unit aims for, and **Boost time remaining**.
-- **Boost**, **Away** and **ComfoCool** switches. Zehnder's app calls the boost the party timer. ComfoCool is disabled by default, because the gateway does not tell whether one is fitted.
+- A **ComfoCool** switch, disabled by default, because the gateway does not tell whether a ComfoCool is fitted.
 - **Temperature profile** and **Temperature profile mode** selects, and a **Reset errors** button.
 - An **External setpoint** number, available only in the external setpoint mode, and a **Boost duration** number. Home Assistant keeps the boost duration and sends it with each boost, because the gateway does not report it.
 
