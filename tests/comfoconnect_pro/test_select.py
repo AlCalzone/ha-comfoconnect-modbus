@@ -1,6 +1,7 @@
 """Tests for the Zehnder ComfoConnect PRO select platform."""
 
 import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.select import (
     ATTR_OPTION,
     SERVICE_SELECT_OPTION,
@@ -19,6 +20,8 @@ from pytest_homeassistant_custom_component.common import (
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.comfoconnect_pro.comfoconnect_pro_modbus.model import address
+
+from . import wait_for_write_refresh
 
 pytestmark = pytest.mark.parametrize("platforms", [[Platform.SELECT]])
 
@@ -52,6 +55,7 @@ async def test_selects(
 async def test_select_option(
     hass: HomeAssistant,
     mock_unit: MockModbusUnit,
+    freezer: FrozenDateTimeFactory,
     entity_id: str,
     option: str,
     register: int,
@@ -69,4 +73,5 @@ async def test_select_option(
     )
 
     assert writes == [WriteEvent("holding", address(register), [value], 0x06)]
+    await wait_for_write_refresh(hass, freezer)
     assert hass.states.get(entity_id).state == option
