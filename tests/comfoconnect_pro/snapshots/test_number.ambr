@@ -36,8 +36,8 @@
     'previous_unique_id': None,
     'suggested_object_id': None,
     'supported_features': 0,
-    'translation_key': 'boost_time',
-    'unique_id': '01K0COMFOCONNECTPRO000000_boost_time',
+    'translation_key': 'boost_duration',
+    'unique_id': '01K0COMFOCONNECTPRO000000_boost_duration',
     'unit_of_measurement': <UnitOfTime.SECONDS: 's'>,
   })
 # ---
@@ -118,6 +118,6 @@
     'last_changed': <ANY>,
     'last_reported': <ANY>,
     'last_updated': <ANY>,
-    'state': '22.0',
+    'state': 'unavailable',
   })
 # ---

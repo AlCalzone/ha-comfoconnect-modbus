@@ -43,6 +43,34 @@ TEST_IMPORTS = (
         "from custom_components.comfoconnect_pro.comfoconnect_pro_modbus",
     ),
     (r"^from tests\.", "from pytest_homeassistant_custom_component."),
+    (r"^from pytest_homeassistant\.", "from pytest_homeassistant_custom_component."),
+    # Home Assistant before 2026.11 wants a boolean from async_setup_entry
+    (
+        r"(new_callable=AsyncMock,\n\s+return_value=)None,",
+        r"\1True,",
+    ),
+)
+# Core integrations return None from async_setup_entry and async_unload_entry
+# since Home Assistant 2026.11, which refuses a boolean from them. Home
+# Assistant before 2026.11 wants a boolean, and later releases still take one
+# from a custom integration, so the custom integration returns one.
+ENTRY_FUNCTIONS = (
+    (
+        r"(async def async_(?:setup|unload)_entry\([^)]*\)) -> None:",
+        r"\1 -> bool:",
+        2,
+    ),
+    (
+        r"^(    await hass\.config_entries\.async_forward_entry_setups"
+        r"\(entry, PLATFORMS\)\n)",
+        r"\1    return True\n",
+        1,
+    ),
+    (
+        r"await hass\.config_entries\.async_unload_platforms_or_raise\(",
+        r"return await hass.config_entries.async_unload_platforms(",
+        1,
+    ),
 )
 KEY_REFERENCE = re.compile(r"\[%key:([a-z0-9_:]+)%\]")
 
@@ -99,6 +127,13 @@ def _vendor_integration(source: Path) -> None:
                 text,
                 flags=re.MULTILINE,
             )
+        if path.name == "__init__.py":
+            for pattern, replacement, expected in ENTRY_FUNCTIONS:
+                text, count = re.subn(pattern, replacement, text, flags=re.MULTILINE)
+                # Fail loudly when the core integration changes shape
+                if count != expected:
+                    message = f"{pattern!r} matched {count}, not {expected}"
+                    raise ValueError(message)
         (TARGET / path.name).write_text(text)
 
 
@@ -112,8 +147,20 @@ def _vendor_library(source: Path) -> None:
 
 
 def _vendor_tests(source: Path) -> None:
-    """Copy the core tests, pointed at the custom integration."""
-    shutil.copytree(source, TESTS, ignore=shutil.ignore_patterns("__pycache__"))
+    """
+    Copy the core tests, pointed at the custom integration.
+
+    The snapshots stay this repository's own, because the Home Assistant
+    release it tests against serializes them differently from core's dev
+    branch. Regenerate them with ``pytest --snapshot-update`` when the
+    entities change.
+    """
+    shutil.copytree(
+        source,
+        TESTS,
+        ignore=shutil.ignore_patterns("__pycache__", "snapshots"),
+        dirs_exist_ok=True,
+    )
     for path in TESTS.glob("*.py"):
         text = path.read_text()
         for pattern, replacement in TEST_IMPORTS:
@@ -172,7 +219,14 @@ def main() -> None:
 
     integration = args.integration / "homeassistant" / "components" / "comfoconnect_pro"
     shutil.rmtree(TARGET, ignore_errors=True)
-    shutil.rmtree(TESTS, ignore_errors=True)
+    if TESTS.exists():
+        for path in TESTS.iterdir():
+            if path.name == "snapshots":
+                continue
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
     TARGET.mkdir(parents=True)
     _vendor_integration(integration)
     _vendor_tests(args.integration / "tests" / "components" / "comfoconnect_pro")

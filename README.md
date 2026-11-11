@@ -24,19 +24,24 @@ The integration checks that the gateway reaches a supported ventilation unit bef
 
 All entities belong to one device.
 
-- A fan. Its four speeds are the unit's presets: away (25 %), low (50 %), medium (75 %) and high (100 %). The **Auto** preset hands the speed to the unit. Choosing a speed turns auto mode off. The unit cannot be turned off over Modbus.
-- **Airflow**, and the temperature and humidity of the room, extract, exhaust, outdoor and supply air.
+- A fan. Its four speeds are the unit's presets: away (25 %), low (50 %), medium (75 %) and high (100 %). The **Auto** preset hands the speed to the unit. Choosing a speed turns auto mode off until you choose **Auto** again. The unit cannot be turned off over Modbus.
+- **Airflow**, and the temperature and humidity of the extract, exhaust, outdoor and supply air.
+- **Room temperature** and **Room humidity**, added once a room sensor reports.
 - **CO₂ zone 1** to **CO₂ zone 8**, each added once its zone reports a level.
 - **Filter days remaining**, and a **Filter** binary sensor that turns on when the filters are due.
 - **Error**, **Standby** and **ComfoHood** binary sensors, and **Active error 1** to **5** with the alarm names. Only the first alarm slot is enabled by default.
-- **Boost**, **Away** and **ComfoCool** switches.
-- **Temperature profile** and **Temperature profile mode** selects, **External setpoint** and **Boost duration** numbers, and a **Reset errors** button.
+- **Comfort temperature**, the temperature the unit aims for, and **Boost time remaining**.
+- **Boost**, **Away** and **ComfoCool** switches. Zehnder's app calls the boost the party timer. ComfoCool is disabled by default, because the gateway does not tell whether one is fitted.
+- **Temperature profile** and **Temperature profile mode** selects, and a **Reset errors** button.
+- An **External setpoint** number, available only in the external setpoint mode, and a **Boost duration** number. Home Assistant keeps the boost duration and sends it with each boost, because the gateway does not report it.
 
 The integration polls the gateway every 30 seconds.
 
 ## Reporting problems
 
-Open an [issue](https://github.com/AlCalzone/hacs-comfoconnect-pro/issues) and attach the diagnostics download from the integration's device page. It contains the raw registers the integration read, minus the host and serial port. The register map comes from the gateway's installation manual, document revision 140, and has not been checked against a real gateway yet, so a raw dump is what a wrong value is tracked down with.
+Open an [issue](https://github.com/AlCalzone/hacs-comfoconnect-pro/issues) and attach the diagnostics download from the integration's device page. It contains the raw registers the integration read, minus the host and serial port. The register map comes from the gateway's installation manual, document revision 140, and has been checked against one gateway, so a raw dump is what a wrong value is tracked down with.
+
+If every entity is unavailable and the log says the gateway has no path to the ventilation unit, while Zehnder's app still works, power cycle the ventilation unit, then reload the integration.
 
 To see what the integration does, turn on debug logging:
 

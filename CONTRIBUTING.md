@@ -29,6 +29,12 @@ scripts/vendor.py --library ../comfoconnect-pro-modbus --integration ../ha-core-
 
 A change made only in this repository is lost on the next vendoring run.
 
+The snapshots in `tests/comfoconnect_pro/snapshots` are the exception. The script keeps them, because the Home Assistant release this repository tests against serializes snapshots differently from core's `dev` branch. When the entities change, regenerate them:
+
+```bash
+python3 -m pytest --snapshot-update
+```
+
 ## Any contributions you make will be under the Apache License 2.0
 
 In short, when you submit code changes, your submissions are understood to be under the same [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) that covers the project. Feel free to contact the maintainers if that's a concern.

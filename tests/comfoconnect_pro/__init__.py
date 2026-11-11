@@ -1,7 +1,11 @@
 """Tests for the Zehnder ComfoConnect PRO integration."""
 
-from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_PORT, CONF_TYPE
+from unittest.mock import patch
+
+from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_PORT, CONF_TYPE, Platform
+from homeassistant.core import HomeAssistant
 from modbus_connection.mock import MockModbusUnit
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.comfoconnect_pro.comfoconnect_pro_modbus.model import address
 from custom_components.comfoconnect_pro.const import (
@@ -77,3 +81,13 @@ def seed(
 def seed_gateway(unit: MockModbusUnit) -> None:
     """Seed a gateway reaching a ComfoAir Q with two CO₂ sensors."""
     seed(unit, discrete=DISCRETE, input_registers=INPUT, holding=HOLDING, coil=COIL)
+
+
+async def setup_integration(
+    hass: HomeAssistant, entry: MockConfigEntry, platforms: list[Platform]
+) -> None:
+    """Set up the integration with ``platforms``, for a test that seeds first."""
+    entry.add_to_hass(hass)
+    with patch("custom_components.comfoconnect_pro.PLATFORMS", platforms):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)

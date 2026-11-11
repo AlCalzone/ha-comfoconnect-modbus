@@ -1,6 +1,9 @@
 {
   "domain": "comfoconnect_pro",
   "name": "Zehnder ComfoConnect PRO",
+  "categories": [
+    "climate.fans_ventilation"
+  ],
   "codeowners": [
     "@AlCalzone"
   ],
