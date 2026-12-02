@@ -171,11 +171,26 @@ def check_source(checker: Checker, path: Path) -> None:
     """Check device, exception and config flow keys written as literals."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     where = path.name
+    # The config flow returns each error together with its placeholders,
+    # as in `return {"base": "no_ventilation_unit"}, {"state": ...}`
+    error_placeholders: dict[int, set[str]] = {}
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Tuple)
+            and len(node.elts) == 2
+            and isinstance(error_dict := node.elts[0], ast.Dict)
+            and isinstance(placeholder_dict := node.elts[1], ast.Dict)
+        ):
+            error_placeholders[id(error_dict)] = _literal_keys(placeholder_dict)
     for node in ast.walk(tree):
         if isinstance(node, ast.Dict) and path.name == "config_flow.py":
             for key, value in zip(node.keys, node.values, strict=True):
                 if _string(key) == "base" and (error := _string(value)):
-                    checker.require(f"config.error.{error}", where=where)
+                    checker.require(
+                        f"config.error.{error}",
+                        error_placeholders.get(id(node)),
+                        where=where,
+                    )
         if not isinstance(node, ast.Call):
             continue
         name = _call_name(node)

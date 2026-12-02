@@ -156,3 +156,44 @@ async def test_co2_zone_device_survives_a_reload(
     assert zone
     assert zone.name == "CO₂ zone 2"
     assert hass.states.get(CO2_ZONE_2).state == "455"
+
+
+async def test_co2_zone_returns_after_a_reload_while_absent(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    init_integration: MockConfigEntry,
+    mock_unit: MockModbusUnit,
+) -> None:
+    """Test that a CO₂ zone keeps its entity and device when it reports after a reload."""
+    seed(mock_unit, input_registers={0x0013: 455})  # CO₂ zone 2
+    assert await hass.config_entries.async_reload(init_integration.entry_id)
+    await hass.async_block_till_done()
+    entity = entity_registry.async_get(CO2_ZONE_2)
+    assert entity
+    device_id = entity.device_id
+
+    # A zone reading 0 has no sensor, so the reload skips it
+    seed(mock_unit, input_registers={0x0013: 0})  # CO₂ zone 2
+    assert await hass.config_entries.async_reload(init_integration.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(CO2_ZONE_2).attributes.get("restored")
+
+    seed(mock_unit, input_registers={0x0013: 455})  # CO₂ zone 2
+    freezer.tick(timedelta(seconds=SCAN_INTERVAL))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(CO2_ZONE_2).state == "455"
+    entity = entity_registry.async_get(CO2_ZONE_2)
+    assert entity
+    assert entity.device_id == device_id
+    zone = device_registry.async_get(device_id)
+    assert zone
+    assert zone.name == "CO₂ zone 2"
+    gateway = device_registry.async_get_device_by_identifier(
+        (DOMAIN, init_integration.entry_id), init_integration.entry_id
+    )
+    assert gateway
+    assert zone.parent_device_id == gateway.id
