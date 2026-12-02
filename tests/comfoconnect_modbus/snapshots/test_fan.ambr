@@ -1,5 +1,5 @@
 # serializer version: 1
-# name: test_fan[platforms0][fan.comfoair-entry]
+# name: test_fan[fan.comfoair-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -42,7 +42,7 @@
     'unit_of_measurement': None,
   })
 # ---
-# name: test_fan[platforms0][fan.comfoair-state]
+# name: test_fan[fan.comfoair-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'ComfoAir',

@@ -19,9 +19,13 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from . import INPUT, seed, setup_integration
 
-pytestmark = pytest.mark.parametrize("platforms", [[Platform.SENSOR]])
-
 CO2_ZONE_2 = "sensor.comfoair_co2_zone_2_carbon_dioxide"
+
+
+@pytest.fixture
+def platforms() -> list[Platform]:
+    """Set up only the sensor platform."""
+    return [Platform.SENSOR]
 
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")

@@ -55,6 +55,12 @@ class ComfoConnectProEntity(CoordinatorEntity[ComfoConnectProDataUpdateCoordinat
         return self.entity_description.component not in self.coordinator.data.failed
 
     @override
+    async def async_added_to_hass(self) -> None:
+        """Allow refreshes again, because a renamed entity gets added back."""
+        await super().async_added_to_hass()
+        self._removed = False
+
+    @override
     async def async_will_remove_from_hass(self) -> None:
         """Cancel a pending refresh."""
         await super().async_will_remove_from_hass()
