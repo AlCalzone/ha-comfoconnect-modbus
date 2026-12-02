@@ -121,10 +121,14 @@ def check_other_languages(english: dict[str, Any]) -> list[str]:
             continue
         where = path.name
         try:
-            found = _strings(json.loads(path.read_text(encoding="utf-8")))
+            data = json.loads(path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as err:
             errors.append(f"{where}: invalid JSON: {err}")
             continue
+        if not isinstance(data, dict):
+            errors.append(f"{where}: must be a JSON object")
+            continue
+        found = _strings(data)
         errors.extend(
             f"{where}: no string for {key}"
             for key in sorted(expected.keys() - found.keys())
@@ -137,9 +141,13 @@ def check_other_languages(english: dict[str, Any]) -> list[str]:
             value = found[key]
             if not isinstance(value, str) or not value:
                 errors.append(f"{where}: {key} must be a non-empty string")
-            elif (placeholders := _placeholders(value)) != (
-                wanted := _placeholders(expected[key])
-            ):
+                continue
+            try:
+                placeholders = _placeholders(value)
+            except ValueError:
+                errors.append(f"{where}: {key} has unbalanced braces")
+                continue
+            if placeholders != (wanted := _placeholders(expected[key])):
                 errors.append(
                     f"{where}: {key} has placeholders {sorted(placeholders)},"
                     f" en.json has {sorted(wanted)}"
@@ -358,8 +366,8 @@ def main() -> int:
     if checker.errors:
         return 1
     print(f"en.json matches the code: {len(checker.used)} keys used")
-    others = sorted(p.name for p in TRANSLATIONS.glob("*.json") if p != EN_JSON)
-    print(f"{', '.join(others) or 'No other translations'} match en.json")
+    if others := sorted(p.name for p in TRANSLATIONS.glob("*.json") if p != EN_JSON):
+        print(f"{', '.join(others)} match en.json")
     return 0
 
 

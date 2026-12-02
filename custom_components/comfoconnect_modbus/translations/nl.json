@@ -18,7 +18,7 @@
     "flow_title": "ComfoConnect PRO ({host})",
     "step": {
       "discovery_confirm": {
-        "description": "De ComfoConnect PRO op {host} instellen? Home Assistant maakt verbinding via Modbus TCP op poort 502 met unit-ID 1. Gebruikt de gateway andere instellingen, wijzig ze dan later met 'Opnieuw configureren'."
+        "description": "De ComfoConnect PRO op {host} instellen? Home Assistant maakt verbinding via Modbus TCP op poort 502 met unit-ID 1. Heb je de unit-ID op de gateway gewijzigd, negeer dit dan en voeg de gateway handmatig toe met die unit-ID."
       },
       "reconfigure": {
         "description": "Kies hoe Home Assistant deze gateway nu bereikt.",

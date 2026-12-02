@@ -11,7 +11,7 @@ It reads the airflow, the temperature and humidity of each air stream, the CO₂
 
 - Boost the ventilation while you shower or cook. An automation picks the fan's **Boost** preset when a bathroom humidity sensor rises.
 - Lower the ventilation while nobody is home. Pick **Away** when the last person leaves.
-- Follow the CO₂ level per room. Each CO₂ zone set up on the unit becomes a device with a CO₂ sensor.
+- Follow the CO₂ level per room. A CO₂ zone becomes a device with a CO₂ sensor once it reports a CO₂ level.
 - Know when to change the filters. **Filter days remaining** counts down. The **Filter** binary sensor turns on when the filters are due.
 - Get told about alarms. **Active error 1** names the alarm the unit reports.
 
@@ -85,8 +85,10 @@ The integration checks the new settings the same way as during setup. It keeps t
 Two gateways on one RS-485 bus must use the same baud rate and parity. To change the line settings of both:
 
 1. Disable the second entry.
-2. Reconfigure the first entry to the new settings.
-3. Enable the second entry and reconfigure it to the same settings.
+2. Set the new baud rate and parity on the first gateway's **Protocols and services** page.
+3. Reconfigure the first entry to the new settings.
+4. Set the same baud rate and parity on the second gateway's **Protocols and services** page.
+5. Enable the second entry and reconfigure it to the same settings.
 
 ## Entities
 
@@ -186,7 +188,7 @@ automation:
 
 The integration polls the gateway every 30 seconds. After a change from Home Assistant, it polls again 3 seconds later.
 
-It reads the data in three groups: the status with the alarms, the measurements, and the settings. The settings include the comfort temperature and the boost time remaining. If one group fails to read, only the entities from that group become unavailable. The fan and the **ComfoCool** switch need both the settings and the status.
+It reads the data in three groups: the status with the alarms (`status`), the measurements (`sensors`), and the settings (`controls`). The settings include the comfort temperature and the boost time remaining. If one group fails to read, only the entities from that group become unavailable. The fan and the **ComfoCool** switch need both the settings and the status.
 
 All entities become unavailable when every group fails, when the link to the gateway drops, or when the gateway loses its ventilation unit. They come back with the next poll that succeeds. **Boost duration** stays available, because Home Assistant keeps its value.
 
