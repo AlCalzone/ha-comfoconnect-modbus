@@ -1,0 +1,85 @@
+# serializer version: 1
+# name: test_diagnostics
+  dict({
+    'boost_duration': 1800,
+    'entry_data': dict({
+      'host': '**REDACTED**',
+      'port': 502,
+      'type': 'tcp',
+      'unit_id': 1,
+    }),
+    'last_exception': None,
+    'last_poll': dict({
+      'active_alarms': list([
+        'FILTER_WARNING_FLAG',
+      ]),
+      'co2_zones': list([
+        1,
+        3,
+      ]),
+      'connection_code': 0,
+      'failed_components': dict({
+      }),
+    }),
+    'last_update_success': True,
+    'raw': dict({
+      'controls': dict({
+        'coil': dict({
+          '0x0006': True,
+          '0x0007': False,
+          '0x0008': False,
+          '0x0009': True,
+        }),
+        'holding': dict({
+          '0x0001': 2,
+          '0x0002': 0,
+          '0x0003': 0,
+          '0x0004': 220,
+          '0x0005': 1800,
+        }),
+      }),
+      'sensors': dict({
+        'input': dict({
+          '0x0007': 175,
+          '0x0008': 215,
+          '0x0009': 218,
+          '0x000A': 52,
+          '0x000B': 65501,
+          '0x000C': 192,
+          '0x000D': 48,
+          '0x000E': 47,
+          '0x000F': 81,
+          '0x0010': 90,
+          '0x0011': 33,
+          '0x0012': 640,
+          '0x0013': 0,
+          '0x0014': 812,
+          '0x0015': 0,
+          '0x0016': 0,
+          '0x0017': 0,
+          '0x0018': 0,
+          '0x0019': 0,
+          '0x001A': 23,
+        }),
+      }),
+      'status': dict({
+        'discrete': dict({
+          '0x0001': True,
+          '0x0002': False,
+          '0x0003': False,
+          '0x0004': False,
+        }),
+        'input': dict({
+          '0x0001': 0,
+          '0x0002': 79,
+          '0x0003': 0,
+          '0x0004': 0,
+          '0x0005': 0,
+          '0x0006': 0,
+        }),
+      }),
+    }),
+    'raw_errors': dict({
+    }),
+  })
+# ---
