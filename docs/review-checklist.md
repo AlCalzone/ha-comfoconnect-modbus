@@ -32,7 +32,7 @@ Here's what we had to fix, grouped by area. It comes from the review fixes on th
 - Comment every bare register number with what it holds.
 - Keep docstrings to one line, and explain each assertion where it happens.
 - Test the transitions: hardware that appears after setup, hardware that disappears, and a reload while a part is absent.
-- Regenerate `translations/en.json` after editing `strings.json`. A stale file gives wrong names in tests and in a running Home Assistant.
+- Keep `translations/en.json` in sync with the strings the code uses. A stale file gives wrong names in tests and in a running Home Assistant. `scripts/check_translations.py` checks it.
 
 **Process**
 - One feature per PR, and put a dependency bump in its own PR.
