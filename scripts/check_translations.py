@@ -112,6 +112,20 @@ def _strings(node: dict[str, Any], prefix: str = "") -> dict[str, Any]:
     return leaves
 
 
+def _structure_errors(node: dict[str, Any], where: str, prefix: str = "") -> list[str]:
+    """Report keys with a dot and empty objects, which flattening would hide."""
+    errors: list[str] = []
+    for name, value in node.items():
+        key = f"{prefix}{name}"
+        if "." in name:
+            errors.append(f"{where}: {key} must be nested, not a dotted key")
+        if isinstance(value, dict):
+            if not value:
+                errors.append(f"{where}: {key} is an empty object")
+            errors.extend(_structure_errors(value, where, f"{key}."))
+    return errors
+
+
 def check_other_languages(english: dict[str, Any]) -> list[str]:
     """Check that each other translation matches the keys and placeholders of en.json."""
     errors: list[str] = []
@@ -127,6 +141,9 @@ def check_other_languages(english: dict[str, Any]) -> list[str]:
             continue
         if not isinstance(data, dict):
             errors.append(f"{where}: must be a JSON object")
+            continue
+        if structure_errors := _structure_errors(data, where):
+            errors.extend(structure_errors)
             continue
         found = _strings(data)
         errors.extend(
