@@ -15,9 +15,9 @@ rules:
   docs-conditions:
     status: exempt
     comment: This integration does not provide any conditions.
-  docs-high-level-description: todo
-  docs-installation-instructions: todo
-  docs-removal-instructions: todo
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
   docs-triggers:
     status: exempt
     comment: This integration does not provide any triggers.
@@ -39,7 +39,7 @@ rules:
   docs-configuration-parameters:
     status: exempt
     comment: This integration does not provide an options flow.
-  docs-installation-parameters: todo
+  docs-installation-parameters: done
   entity-unavailable: done
   integration-owner: done
   log-when-unavailable: done
@@ -58,13 +58,13 @@ rules:
   discovery:
     status: done
     comment: The gateway is found through DHCP by its hostname and MAC prefix. The discovered card shows when Modbus TCP is off. Modbus RTU gateways can't be discovered.
-  docs-data-update: todo
-  docs-examples: todo
-  docs-known-limitations: todo
-  docs-supported-devices: todo
-  docs-supported-functions: todo
-  docs-troubleshooting: todo
-  docs-use-cases: todo
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
   dynamic-devices: done
   entity-category: done
   entity-device-class: done
