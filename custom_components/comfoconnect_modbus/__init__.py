@@ -77,8 +77,8 @@ async def async_remove_config_entry_device(
     for zone in range(1, CO2_ZONES + 1):
         if co2_zone_identifier(entry.entry_id, zone) not in device_entry.identifiers:
             continue
-        # Without a poll, nothing tells whether the zone still reports. A zone
-        # that does gets its device back once the entry is set up.
+        # Allow deleting a zone device while the entry isn't loaded because the
+        # device comes back once its zone reports
         if entry.state is not ConfigEntryState.LOADED:
             return True
         return co2_sensor(zone).value_fn(entry.runtime_data.device) is None

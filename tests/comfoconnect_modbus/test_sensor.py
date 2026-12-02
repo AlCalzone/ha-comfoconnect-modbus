@@ -327,7 +327,57 @@ async def test_remove_co2_zone_device_of_unloaded_entry(
     device_id = _device_id(entity_registry, CO2_ZONE_1)
     assert await hass.config_entries.async_unload(init_integration.entry_id)
 
-    # Zone 1 still reports, but an unloaded entry can't tell
+    # Zone 1 still reports. An unloaded entry can't tell.
     assert await _remove_device(hass, hass_ws_client, device_id)
 
     assert device_registry.async_get(device_id) is None
+
+
+async def test_removed_disabled_co2_zone_returns_when_it_reports(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    init_integration: MockConfigEntry,
+    mock_unit: MockModbusUnit,
+) -> None:
+    """Test that a deleted CO₂ zone with a disabled sensor comes back when it reports."""
+    entity_registry.async_update_entity(
+        CO2_ZONE_1, disabled_by=er.RegistryEntryDisabler.USER
+    )
+    assert await hass.config_entries.async_reload(init_integration.entry_id)
+    await hass.async_block_till_done()
+    # The disabled sensor has a registry entry but no state
+    assert hass.states.get(CO2_ZONE_1) is None
+    seed(mock_unit, input_registers={0x0012: 0})  # CO₂ zone 1
+    await _poll(hass, freezer)
+    assert await _remove_device(
+        hass, hass_ws_client, _device_id(entity_registry, CO2_ZONE_1)
+    )
+    assert entity_registry.async_get(CO2_ZONE_1) is None
+
+    seed(mock_unit, input_registers={0x0012: 702})  # CO₂ zone 1
+    await _poll(hass, freezer)
+
+    entity = entity_registry.async_get(CO2_ZONE_1)
+    assert entity
+    # The entity registry restores the settings of a deleted entity
+    assert entity.disabled_by is er.RegistryEntryDisabler.USER
+
+
+async def test_renamed_co2_zone_sensor_not_added_twice(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that renaming a CO₂ zone sensor keeps it from being added again."""
+    entity_registry.async_update_entity(CO2_ZONE_1, new_entity_id="sensor.bedroom_co2")
+    await hass.async_block_till_done()
+
+    await _poll(hass, freezer)
+
+    assert hass.states.get("sensor.bedroom_co2").state == "640"
+    assert hass.states.get(CO2_ZONE_1) is None
+    assert "does not generate unique IDs" not in caplog.text

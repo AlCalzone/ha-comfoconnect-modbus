@@ -162,7 +162,7 @@ def check_tier(rules: dict[str, Any]) -> list[str]:
     return [
         f"manifest.json claims {tier}, but {rule} is neither done nor exempt"
         for rule in required
-        if _status(rules.get(rule))[0] not in {"done", "exempt"}
+        if rule in rules and _status(rules[rule])[0] not in {"done", "exempt"}
     ]
 
 

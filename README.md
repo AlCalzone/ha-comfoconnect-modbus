@@ -94,7 +94,7 @@ Two gateways on one RS-485 bus must use the same baud rate and parity. To change
 
 The entities belong to one device, named after the entry. Each CO₂ zone gets its own device under it.
 
-A CO₂ zone device stays when its sensor is gone. To delete it, open the device and choose **Delete** in its menu. This works only while the zone reports no CO₂ level. If the zone reports again later, its device comes back.
+A CO₂ zone device stays when its sensor is gone. To delete it, open the device and choose **Delete** in its menu. This works while the zone reports no CO₂ level, and while the entry isn't loaded. If the zone reports again later, its device comes back. That includes the next setup of the entry.
 
 ### Fan
 

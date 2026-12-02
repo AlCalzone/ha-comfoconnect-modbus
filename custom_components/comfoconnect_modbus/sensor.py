@@ -7,6 +7,7 @@ from typing import override
 from comfoconnect_pro_modbus import ALARM_SLOTS, CO2_ZONES, AlarmCode, ComfoConnectPro
 
 from homeassistant.components.sensor import (
+    DOMAIN as SENSOR_DOMAIN,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -21,6 +22,7 @@ from homeassistant.const import (
     UnitOfVolumeFlowRate,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import (
     ChildDeviceInfo,
     async_get_device_id_by_identifier,
@@ -197,6 +199,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up the ComfoConnect PRO sensor platform."""
     coordinator = entry.runtime_data
+    entity_registry = er.async_get(hass)
     added: set[str] = set()
     async_add_entities(
         ComfoConnectProSensor(coordinator, description)
@@ -204,13 +207,19 @@ async def async_setup_entry(
     )
 
     @callback
-    def _async_removed(key: str) -> None:
-        """Add an optional sensor again once it reports after its removal."""
-        added.discard(key)
-
-    @callback
     def _async_add_optional_sensors() -> None:
         """Add an optional sensor the first time it reports a value."""
+        # Add a sensor again once it reports after its device was deleted
+        added.difference_update(
+            [
+                key
+                for key in added
+                if entity_registry.async_get_entity_id(
+                    SENSOR_DOMAIN, DOMAIN, f"{entry.entry_id}_{key}"
+                )
+                is None
+            ]
+        )
         new = [
             description
             for description in OPTIONAL_SENSOR_DESCRIPTIONS
@@ -221,8 +230,7 @@ async def async_setup_entry(
             return
         added.update(description.key for description in new)
         async_add_entities(
-            ComfoConnectProSensor(coordinator, description, _async_removed)
-            for description in new
+            ComfoConnectProSensor(coordinator, description) for description in new
         )
 
     _async_add_optional_sensors()
@@ -238,11 +246,9 @@ class ComfoConnectProSensor(ComfoConnectProEntity, SensorEntity):
         self,
         coordinator: ComfoConnectProDataUpdateCoordinator,
         entity_description: ComfoConnectProSensorDescription,
-        on_removed: Callable[[str], None] | None = None,
     ) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entity_description)
-        self._on_removed = on_removed
         if (zone := entity_description.co2_zone) is not None:
             entry = coordinator.config_entry
             self._attr_device_info = ChildDeviceInfo(
@@ -255,12 +261,6 @@ class ComfoConnectProSensor(ComfoConnectProEntity, SensorEntity):
                     config_entry_id=entry.entry_id,
                 ),
             )
-
-    @override
-    async def async_removed_from_registry(self) -> None:
-        """Tell the platform the sensor is gone, so it adds it again once it reports."""
-        if self._on_removed is not None:
-            self._on_removed(self.entity_description.key)
 
     @property
     @override
