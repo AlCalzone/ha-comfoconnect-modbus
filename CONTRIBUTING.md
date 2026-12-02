@@ -63,6 +63,25 @@ It starts Home Assistant on port 8123 with a configuration in `config/` and the 
 
 Keep one feature per pull request, and put a dependency bump in its own pull request. CI runs hassfest, the HACS validation, the tests, ruff, mypy and both check scripts. All of them have to pass.
 
+Label each pull request, because the release notes group pull requests by label (see `.github/release.yml`):
+
+- `enhancement` for features;
+- `bug` for fixes;
+- `documentation` for docs-only changes.
+
+Renovate adds `dependencies` to its own pull requests, and `security` to vulnerability fixes.
+
+## Release
+
+Release tags have the form `X.Y.Z` with no `v` prefix, for example `1.0.0`. The library tags its releases the same way.
+
+1. Open a pull request that sets `version` in `custom_components/comfoconnect_modbus/manifest.json` to the new version, and merge it once CI passes.
+2. On GitHub, draft a new release from `main`. Create the tag `X.Y.Z` in the release form.
+3. Click "Generate release notes" and edit the result if needed.
+4. Publish the release. A tag alone isn't enough, because the Marketplace only offers published releases.
+
+Publishing runs `.github/workflows/release.yml`. It fails if the tag doesn't match `version` in `manifest.json`, then runs the same checks as CI on the tagged commit. The workflow doesn't change the release. If it fails, delete the release and the tag, fix the cause and release again.
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the [Apache License 2.0](LICENSE).
