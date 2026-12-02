@@ -1,0 +1,33 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["github>AlCalzone/renovate-config"],
+  customManagers: [
+    {
+      // Renovate does not read the requirements in manifest.json on its own
+      customType: "regex",
+      managerFilePatterns: ["/^custom_components/[^/]+/manifest\\.json$/"],
+      matchStrings: ['"(?<depName>[A-Za-z0-9_.-]+)==(?<currentValue>[^"]+)"'],
+      datasourceTemplate: "pypi",
+    },
+  ],
+  packageRules: [
+    {
+      // requirements_test_min.txt pins the minimum Home Assistant version in
+      // hacs.json and the modbus, usb and hassio requirements of that release.
+      // Raise it together with hacs.json.
+      matchFileNames: ["requirements_test_min.txt"],
+      enabled: false,
+    },
+    {
+      // requirements_test.txt pins the latest Home Assistant release and the
+      // requirements of its modbus, usb and hassio integrations. Bump them in one PR.
+      matchFileNames: ["requirements_test.txt"],
+      groupName: "Home Assistant test environment",
+    },
+    {
+      // The manifest and the test requirements must name the same library version
+      matchPackageNames: ["comfoconnect-pro-modbus"],
+      groupName: "comfoconnect-pro-modbus",
+    },
+  ],
+}

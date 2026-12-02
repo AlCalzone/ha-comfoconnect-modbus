@@ -1,0 +1,11 @@
+# Tests against the minimum Home Assistant version in hacs.json
+-r requirements_test_common.txt
+pytest-homeassistant==2026.11.0
+# The requirements of Home Assistant's modbus, usb and hassio integrations in
+# that release, which the homeassistant package does not install
+aiohasupervisor==0.8.1
+aiousbwatcher==1.1.2
+modbus-connection[tmodbus]==4.12.7
+pymodbus==3.13.1
+serialx==1.15.1
+tmodbus==1.1.0
