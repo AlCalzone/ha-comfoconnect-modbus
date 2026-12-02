@@ -2,7 +2,7 @@
 
 Connect a Zehnder ComfoAir Q or Flex ventilation unit to Home Assistant through the ComfoConnect PRO gateway, over Modbus TCP or Modbus RTU. The integration's domain is `comfoconnect_modbus`.
 
-This release reads sensors only. Fan control, switches, selects and the other platforms follow in later releases.
+This release has the fan and the sensors. Switches, selects and the other platforms follow in later releases.
 
 ## Requirements
 
@@ -24,6 +24,12 @@ The integration checks that the gateway reaches a supported ventilation unit bef
 
 ## What you get
 
+- **The fan**, named after the device, with three speeds (33 %, 66 % and 100 %) and three presets:
+  - **Auto** hands the speed to the unit's auto mode.
+  - **Away** runs the unit's away function. It has no speed of its own.
+  - **Boost** runs the fans at the high speed for 30 minutes. Then the unit returns to the mode from before.
+
+  Choosing a speed turns auto mode, away and boost off. The unit can't be turned off over Modbus, so the fan refuses a speed of 0 %. The fan shows a change at once and reads the unit again a few seconds later, once the unit has applied it.
 - **Airflow**, and the temperature and humidity of the extract, exhaust, outdoor and supply air.
 - **Room temperature** and **Room humidity**, added once the unit reports them.
 - **Filter days remaining**, **Comfort temperature** and **Boost time remaining**.

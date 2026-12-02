@@ -53,6 +53,19 @@
     }
   },
   "entity": {
+    "fan": {
+      "ventilation": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "Auto",
+              "away": "Away",
+              "boost": "Boost"
+            }
+          }
+        }
+      }
+    },
     "sensor": {
       "active_error": {
         "name": "Active error {number}",
@@ -169,6 +182,9 @@
     }
   },
   "exceptions": {
+    "cannot_turn_off": {
+      "message": "The ventilation unit cannot be turned off over Modbus. Choose the away preset instead."
+    },
     "modbus_error": {
       "message": "Lost the Modbus link to the ComfoConnect PRO"
     },
@@ -180,6 +196,9 @@
     },
     "no_ventilation_unit": {
       "message": "The ComfoConnect PRO does not reach a supported ventilation unit (connection state {state})"
+    },
+    "write_failed": {
+      "message": "Could not write to the ComfoConnect PRO"
     }
   },
   "selector": {

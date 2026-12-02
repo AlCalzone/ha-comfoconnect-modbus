@@ -1,11 +1,19 @@
 """Base entity for Zehnder ComfoConnect PRO gateways."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import override
 
+from modbus_connection import ModbusError
+
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import EntityDescription
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .const import DOMAIN, WRITE_SETTLE_TIME
 from .coordinator import ComfoConnectProDataUpdateCoordinator
 
 
@@ -22,6 +30,8 @@ class ComfoConnectProEntity(CoordinatorEntity[ComfoConnectProDataUpdateCoordinat
 
     _attr_has_entity_name = True
     entity_description: ComfoConnectProEntityDescription
+    _unsub_refresh: Callable[[], None] | None = None
+    _removed = False
 
     def __init__(
         self,
@@ -43,3 +53,45 @@ class ComfoConnectProEntity(CoordinatorEntity[ComfoConnectProDataUpdateCoordinat
         if not super().available:
             return False
         return self.entity_description.component not in self.coordinator.data.failed
+
+    @override
+    async def async_will_remove_from_hass(self) -> None:
+        """Cancel a pending refresh."""
+        await super().async_will_remove_from_hass()
+        self._removed = True
+        if self._unsub_refresh is not None:
+            self._unsub_refresh()
+            self._unsub_refresh = None
+
+    @callback
+    def _async_schedule_refresh(self) -> None:
+        """Request a refresh once the unit had time to show a write."""
+        # The refresh timer must not outlive the entity, because a write can
+        # finish after removal
+        if self._removed:
+            return
+        if self._unsub_refresh is not None:
+            self._unsub_refresh()
+
+        async def _async_refresh(_now: datetime) -> None:
+            self._unsub_refresh = None
+            await self.coordinator.async_request_refresh()
+
+        # Wait because a refresh right after a write reads the state from before it
+        self._unsub_refresh = async_call_later(
+            self.hass, WRITE_SETTLE_TIME, _async_refresh
+        )
+
+    async def _async_write(self, write: Awaitable[None]) -> None:
+        """Send a write sequence to the gateway, then schedule a refresh."""
+        try:
+            await write
+        except ModbusError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="write_failed",
+            ) from err
+        finally:
+            # Refresh after a failed write too, because part of the sequence
+            # may have reached the gateway
+            self._async_schedule_refresh()
