@@ -1,0 +1,315 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Apparaat is al geconfigureerd",
+      "cannot_connect": "Kan geen verbinding maken",
+      "gateway_changed": "Een andere ComfoConnect PRO heeft dit adres overgenomen sinds het werd gevonden. Home Assistant biedt die gateway opnieuw aan zodra deze wordt gevonden.",
+      "reconfigure_successful": "Herconfiguratie was succesvol",
+      "wrong_gateway": "Deze host is een andere ComfoConnect PRO. Voer het adres in van de gateway waarvoor deze vermelding is ingesteld, of voeg de andere gateway toe als nieuwe vermelding."
+    },
+    "error": {
+      "cannot_connect": "Kan geen verbinding maken",
+      "link_in_use": "Een andere vermelding gebruikt {endpoint} met andere verbindingsinstellingen. Gebruik dezelfde baudrate en pariteit, of verwijder eerst de andere vermelding.",
+      "modbus_tcp_disabled": "De gateway weigerde de verbinding op de Modbus TCP-poort. Selecteer Modbus TCP op de pagina 'Protocols and services' van de gateway en verstuur het formulier opnieuw.",
+      "no_path_to_unit": "De gateway antwoordde, maar heeft geen verbinding met een ventilatie-unit. Controleer de ComfoNet-kabel.",
+      "no_ventilation_unit": "De gateway antwoordde, maar bereikt geen ComfoAir Q- of Flex-ventilatie-unit (verbindingsstatus {state}). Controleer de ComfoNet-kabel en de firmware van de unit.",
+      "tcp_link_in_use": "Een andere vermelding gebruikt {endpoint} met andere verbindingsinstellingen. Verwijder eerst de andere vermelding.",
+      "unknown": "Onverwachte fout"
+    },
+    "flow_title": "ComfoConnect PRO ({host})",
+    "step": {
+      "discovery_confirm": {
+        "description": "De ComfoConnect PRO op {host} instellen? Home Assistant maakt verbinding via Modbus TCP op poort 502 met unit-ID 1. Heb je de unit-ID op de gateway gewijzigd, negeer dit dan en voeg de gateway handmatig toe met die unit-ID."
+      },
+      "reconfigure": {
+        "description": "Kies hoe Home Assistant deze gateway nu bereikt.",
+        "menu_options": {
+          "reconfigure_serial": "Seriële poort (Modbus RTU)",
+          "reconfigure_tcp": "Netwerk (Modbus TCP)"
+        }
+      },
+      "reconfigure_serial": {
+        "data": {
+          "baudrate": "Baudrate",
+          "device": "Seriële poort",
+          "parity": "Pariteit",
+          "unit_id": "Modbus-unit-ID"
+        },
+        "data_description": {
+          "baudrate": "De baudrate die is ingesteld op de pagina 'Protocols and services' van de gateway.",
+          "device": "De seriële poort die is aangesloten op de RS-485-klemmen A en B van de gateway. Poorten die een seriële proxy, zoals een ESPHome-apparaat, via het netwerk deelt, staan hier naast de lokale poorten.",
+          "parity": "De pariteit die op de gateway is ingesteld. De standaard is even. Zonder pariteit gebruikt de gateway 2 stopbits.",
+          "unit_id": "De Modbus-unit-ID die is ingesteld op de pagina 'Protocols and services' van de gateway. De standaard is 1."
+        },
+        "description": "Deze gateway bereiken via RS-485 (Modbus RTU). Selecteer eerst Modbus RTU op de pagina 'Protocols and services' van de gateway."
+      },
+      "reconfigure_tcp": {
+        "data": {
+          "host": "Host",
+          "port": "Poort",
+          "unit_id": "Modbus-unit-ID"
+        },
+        "data_description": {
+          "host": "De hostnaam of het IP-adres van de ComfoConnect PRO, zoals getoond op de pagina 'Network'.",
+          "port": "De Modbus TCP-poort waarop verbinding wordt gemaakt. De gateway gebruikt 502.",
+          "unit_id": "De Modbus-unit-ID die is ingesteld op de pagina 'Protocols and services' van de gateway. De standaard is 1."
+        },
+        "description": "Deze gateway bereiken via het netwerk (Modbus TCP). Selecteer eerst Modbus TCP op de pagina 'Protocols and services' van de gateway."
+      },
+      "serial": {
+        "data": {
+          "baudrate": "Baudrate",
+          "device": "Seriële poort",
+          "parity": "Pariteit",
+          "unit_id": "Modbus-unit-ID"
+        },
+        "data_description": {
+          "baudrate": "De baudrate die is ingesteld op de pagina 'Protocols and services' van de gateway.",
+          "device": "De seriële poort die is aangesloten op de RS-485-klemmen A en B van de gateway. Poorten die een seriële proxy, zoals een ESPHome-apparaat, via het netwerk deelt, staan hier naast de lokale poorten.",
+          "parity": "De pariteit die op de gateway is ingesteld. De standaard is even. Zonder pariteit gebruikt de gateway 2 stopbits.",
+          "unit_id": "De Modbus-unit-ID die is ingesteld op de pagina 'Protocols and services' van de gateway. De standaard is 1."
+        },
+        "description": "Een ComfoConnect PRO instellen die via RS-485 op een seriële poort is aangesloten. Selecteer eerst Modbus RTU op de pagina 'Protocols and services' van de gateway."
+      },
+      "tcp": {
+        "data": {
+          "host": "Host",
+          "port": "Poort",
+          "unit_id": "Modbus-unit-ID"
+        },
+        "data_description": {
+          "host": "De hostnaam of het IP-adres van de ComfoConnect PRO, zoals getoond op de pagina 'Network'.",
+          "port": "De Modbus TCP-poort waarop verbinding wordt gemaakt. De gateway gebruikt 502.",
+          "unit_id": "De Modbus-unit-ID die is ingesteld op de pagina 'Protocols and services' van de gateway. De standaard is 1."
+        },
+        "description": "Een ComfoConnect PRO in je netwerk instellen. Selecteer eerst Modbus TCP op de pagina 'Protocols and services' van de gateway."
+      },
+      "user": {
+        "description": "De ComfoConnect PRO spreekt Modbus via het netwerk of via zijn RS-485-klemmen. Kies wat er op de pagina 'Protocols and services' van de gateway is geselecteerd.",
+        "menu_options": {
+          "serial": "Seriële poort (Modbus RTU)",
+          "tcp": "Netwerk (Modbus TCP)"
+        }
+      }
+    }
+  },
+  "device": {
+    "co2_zone": {
+      "name": "CO₂-zone {number}"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "comfohood": {
+        "name": "ComfoHood"
+      },
+      "error": {
+        "name": "Storing"
+      },
+      "filter_dirty": {
+        "name": "Filter"
+      },
+      "standby": {
+        "name": "Stand-by"
+      }
+    },
+    "button": {
+      "reset_errors": {
+        "name": "Storingen resetten"
+      }
+    },
+    "fan": {
+      "ventilation": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "Auto",
+              "away": "Afwezig",
+              "boost": "Boost"
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "boost_duration": {
+        "name": "Boostduur"
+      },
+      "external_setpoint": {
+        "name": "Extern setpoint"
+      }
+    },
+    "select": {
+      "temperature_profile": {
+        "name": "Temperatuurprofiel",
+        "state": {
+          "cold": "Koel",
+          "normal": "Normaal",
+          "warm": "Warm"
+        }
+      },
+      "temperature_profile_mode": {
+        "name": "Modus temperatuurprofiel",
+        "state": {
+          "adaptive": "Adaptief",
+          "external_setpoint": "Extern setpoint",
+          "fixed": "Vast"
+        }
+      }
+    },
+    "sensor": {
+      "active_error": {
+        "name": "Actieve storing {number}",
+        "state": {
+          "analysis_busy_warning": "Er loopt een storingsanalyse",
+          "cc_comp_err": "De compressor van de ComfoCool meldt een storing",
+          "cc_overheat_err": "De ComfoCool is oververhit",
+          "cc_t_10_err": "De ruimtetemperatuur bij de ComfoCool valt buiten het bereik",
+          "cc_t_13_err": "De compressortemperatuur van de ComfoCool valt buiten het bereik",
+          "cc_t_23_err": "De toevoertemperatuur bij de ComfoCool valt buiten het bereik",
+          "co2_sens_count_err": "Een regelaar detecteert minder CO₂-sensoren dan eerder",
+          "co2_sens_general_err": "Een CO₂-sensor meldt een algemene storing",
+          "co2_sens_too_many_err": "Een zone heeft meer dan 8 CO₂-sensoren",
+          "comfonet_err": "De ComfoNet-bus meldt een storing",
+          "config_err": "De configuratie is ongeldig",
+          "f_12_s_err": "Het toerental van ventilator F12 heeft te vaak de grens overschreden",
+          "f_12_s_set_err": "Ventilator F12 heeft te vaak het gevraagde toerental niet gehaald",
+          "f_22_s_err": "Het toerental van ventilator F22 heeft te vaak de grens overschreden",
+          "f_22_s_set_err": "Ventilator F22 heeft te vaak het gevraagde toerental niet gehaald",
+          "filter_alarm_flag": "De filters moeten nu worden vervangen",
+          "filter_ext_err": "De externe filteringang is hoog",
+          "filter_warning_flag": "De filters zijn bijna op en moeten worden besteld",
+          "h_21_comm_err": "De voorverwarmer communiceert niet betrouwbaar",
+          "h_21_p_err": "De voorverwarmer levert niet het gevraagde vermogen",
+          "h_21_p_ratio_err": "De voorverwarmer levert niet de gevraagde vermogensverhouding",
+          "h_21_qm_min_err": "Het luchtdebiet is te laag voor de voorverwarmer",
+          "h_21_release_err": "De zijde van de voorverwarmer past niet bij de oriëntatie van de unit",
+          "hru_front_open_err": "De frontdeur staat open",
+          "hru_init_err": "De ventilatie-unit is niet geïnitialiseerd",
+          "hru_t_fire_err": "Twee of meer temperatuursensoren vallen buiten het bereik",
+          "io_hood_duty_err": "De afzuigkap staat aan",
+          "none": "Geen",
+          "p_12_err": "Druksensor P12 heeft te vaak de grens overschreden",
+          "p_22_err": "Druksensor P22 heeft te vaak de grens overschreden",
+          "phi_11_err": "Vochtsensor φ11 heeft te vaak de grens overschreden",
+          "phi_12_err": "Vochtsensor φ12 heeft te vaak de grens overschreden",
+          "phi_20_err": "Vochtsensor φ20 heeft te vaak de grens overschreden",
+          "phi_21_err": "Vochtsensor φ21 heeft te vaak de grens overschreden",
+          "phi_22_err": "Vochtsensor φ22 heeft te vaak de grens overschreden",
+          "present_ccool_err": "De ComfoCool was aanwezig en wordt niet meer gedetecteerd",
+          "present_g_err": "De ComfoFond was aanwezig en wordt niet meer gedetecteerd",
+          "present_h_21_err": "De voorverwarmer was aanwezig en wordt niet meer gedetecteerd",
+          "present_h_23_err": "De naverwarmer was aanwezig en wordt niet meer gedetecteerd",
+          "present_hood_err": "De afzuigkap was aanwezig en wordt niet meer gedetecteerd",
+          "present_io_err": "De optiebox was aanwezig en wordt niet meer gedetecteerd",
+          "present_rf_err": "De RF-hardware was aanwezig en wordt niet meer gedetecteerd",
+          "ptot_12_s_err": "De statische druk bij sensor P12 heeft te vaak de grens overschreden",
+          "ptot_22_s_err": "De statische druk bij sensor P22 heeft te vaak de grens overschreden",
+          "qm_12_set_err": "Ventilator F12 heeft te vaak het gevraagde massadebiet niet gehaald",
+          "qm_22_set_err": "Ventilator F22 heeft te vaak het gevraagde massadebiet niet gehaald",
+          "qm_constraint_min_err": "Een statusvlag, de handleiding beschrijft deze niet verder",
+          "standby_err": "Stand-by is actief",
+          "t_11_err": "Temperatuursensor T11 heeft te vaak de grens overschreden",
+          "t_11_limit_err": "Temperatuursensor T11 overschrijdt de grens",
+          "t_12_err": "Temperatuursensor T12 heeft te vaak de grens overschreden",
+          "t_12_limit_err": "Temperatuursensor T12 overschrijdt de grens",
+          "t_20_err": "Temperatuursensor T20 heeft te vaak de grens overschreden",
+          "t_20_limit_err": "Temperatuursensor T20 overschrijdt de grens",
+          "t_21_err": "Temperatuursensor T21 heeft te vaak de grens overschreden",
+          "t_21_limit_err": "Temperatuursensor T21 overschrijdt de grens",
+          "t_21_set_err": "De buitenlucht na de voorverwarmer heeft te vaak de gevraagde temperatuur niet gehaald",
+          "t_22_err": "Temperatuursensor T22 heeft te vaak de grens overschreden",
+          "t_22_frost_err": "De toevoerluchttemperatuur bij sensor T22 was te vaak te laag",
+          "t_22_limit_err": "Temperatuursensor T22 overschrijdt de grens",
+          "t_22_manual_err": "De bypass wordt handmatig bediend",
+          "t_22_set_err": "De toevoerlucht heeft te vaak de gevraagde temperatuur niet gehaald",
+          "t_hood_err": "De temperatuur van de afzuigkap is te hoog",
+          "t_hru_err": "De temperatuur is te hoog voor de ventilatie-unit",
+          "unbalance_err": "De onbalans in het luchtdebiet lag te vaak buiten de tolerantie"
+        }
+      },
+      "airflow": {
+        "name": "Luchtdebiet"
+      },
+      "boost_remaining": {
+        "name": "Resterende boosttijd"
+      },
+      "comfort_temperature": {
+        "name": "Comforttemperatuur"
+      },
+      "exhaust_humidity": {
+        "name": "Luchtvochtigheid afvoerlucht"
+      },
+      "exhaust_temperature": {
+        "name": "Temperatuur afvoerlucht"
+      },
+      "extract_humidity": {
+        "name": "Luchtvochtigheid afzuiglucht"
+      },
+      "extract_temperature": {
+        "name": "Temperatuur afzuiglucht"
+      },
+      "filter_days_remaining": {
+        "name": "Resterende filterdagen"
+      },
+      "outdoor_humidity": {
+        "name": "Luchtvochtigheid buitenlucht"
+      },
+      "outdoor_temperature": {
+        "name": "Temperatuur buitenlucht"
+      },
+      "room_humidity": {
+        "name": "Luchtvochtigheid ruimte"
+      },
+      "room_temperature": {
+        "name": "Ruimtetemperatuur"
+      },
+      "supply_humidity": {
+        "name": "Luchtvochtigheid toevoerlucht"
+      },
+      "supply_temperature": {
+        "name": "Temperatuur toevoerlucht"
+      }
+    },
+    "switch": {
+      "comfocool": {
+        "name": "ComfoCool"
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_turn_off": {
+      "message": "De ventilatie-unit kan niet worden uitgeschakeld via Modbus. Kies in plaats daarvan de voorinstelling Afwezig."
+    },
+    "in_standby": {
+      "message": "De ventilatie-unit staat op stand-by. Stand-by kan alleen op de unit zelf worden beëindigd."
+    },
+    "modbus_error": {
+      "message": "De Modbus-verbinding met de ComfoConnect PRO is verbroken"
+    },
+    "no_component_answered": {
+      "message": "De ComfoConnect PRO weigerde elke leesopdracht"
+    },
+    "no_path_to_unit": {
+      "message": "De ComfoConnect PRO heeft geen verbinding met de ventilatie-unit"
+    },
+    "no_ventilation_unit": {
+      "message": "De ComfoConnect PRO bereikt geen ondersteunde ventilatie-unit (verbindingsstatus {state})"
+    },
+    "not_a_number": {
+      "message": "De waarde moet een eindig getal zijn"
+    },
+    "write_failed": {
+      "message": "Kan niet naar de ComfoConnect PRO schrijven"
+    }
+  },
+  "selector": {
+    "parity": {
+      "options": {
+        "even": "Even",
+        "none": "Geen",
+        "odd": "Oneven"
+      }
+    }
+  }
+}

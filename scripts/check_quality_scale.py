@@ -2,7 +2,8 @@
 
 hassfest validates this file only for core integrations. This script applies
 the same schema, plus checks that a rule marked done has what it needs in the
-repository. Run it from the repository root:
+repository. It also checks that the tier in manifest.json has every rule up to
+it done or exempt. Run it from the repository root:
 
     python scripts/check_quality_scale.py
 """
@@ -19,68 +20,73 @@ ROOT = Path(__file__).resolve().parent.parent
 INTEGRATION = ROOT / "custom_components" / "comfoconnect_modbus"
 QUALITY_SCALE = INTEGRATION / "quality_scale.yaml"
 
-# `RULES` copies ALL_RULES from script/hassfest/quality_scale.py in Home
-# Assistant core at 2026.11.0
-RULES = (
-    # Bronze
-    "action-setup",
-    "appropriate-polling",
-    "brands",
-    "common-modules",
-    "config-flow",
-    "config-flow-test-coverage",
-    "dependency-transparency",
-    "docs-actions",
-    "docs-conditions",
-    "docs-high-level-description",
-    "docs-installation-instructions",
-    "docs-removal-instructions",
-    "docs-triggers",
-    "entity-event-setup",
-    "entity-unique-id",
-    "has-entity-name",
-    "runtime-data",
-    "test-before-configure",
-    "test-before-setup",
-    "unique-config-entry",
-    # Silver
-    "action-exceptions",
-    "config-entry-unloading",
-    "docs-configuration-parameters",
-    "docs-installation-parameters",
-    "entity-unavailable",
-    "integration-owner",
-    "log-when-unavailable",
-    "parallel-updates",
-    "reauthentication-flow",
-    "test-coverage",
-    # Gold
-    "devices",
-    "diagnostics",
-    "discovery",
-    "discovery-update-info",
-    "docs-data-update",
-    "docs-examples",
-    "docs-known-limitations",
-    "docs-supported-devices",
-    "docs-supported-functions",
-    "docs-troubleshooting",
-    "docs-use-cases",
-    "dynamic-devices",
-    "entity-category",
-    "entity-device-class",
-    "entity-disabled-by-default",
-    "entity-translations",
-    "exception-translations",
-    "icon-translations",
-    "reconfiguration-flow",
-    "repair-issues",
-    "stale-devices",
-    # Platinum
-    "async-dependency",
-    "inject-websession",
-    "strict-typing",
-)
+# `TIERS` copies the rules of ALL_RULES from script/hassfest/quality_scale.py
+# in Home Assistant core at 2026.11.0, by tier
+TIERS: dict[str, tuple[str, ...]] = {
+    "bronze": (
+        "action-setup",
+        "appropriate-polling",
+        "brands",
+        "common-modules",
+        "config-flow",
+        "config-flow-test-coverage",
+        "dependency-transparency",
+        "docs-actions",
+        "docs-conditions",
+        "docs-high-level-description",
+        "docs-installation-instructions",
+        "docs-removal-instructions",
+        "docs-triggers",
+        "entity-event-setup",
+        "entity-unique-id",
+        "has-entity-name",
+        "runtime-data",
+        "test-before-configure",
+        "test-before-setup",
+        "unique-config-entry",
+    ),
+    "silver": (
+        "action-exceptions",
+        "config-entry-unloading",
+        "docs-configuration-parameters",
+        "docs-installation-parameters",
+        "entity-unavailable",
+        "integration-owner",
+        "log-when-unavailable",
+        "parallel-updates",
+        "reauthentication-flow",
+        "test-coverage",
+    ),
+    "gold": (
+        "devices",
+        "diagnostics",
+        "discovery",
+        "discovery-update-info",
+        "docs-data-update",
+        "docs-examples",
+        "docs-known-limitations",
+        "docs-supported-devices",
+        "docs-supported-functions",
+        "docs-troubleshooting",
+        "docs-use-cases",
+        "dynamic-devices",
+        "entity-category",
+        "entity-device-class",
+        "entity-disabled-by-default",
+        "entity-translations",
+        "exception-translations",
+        "icon-translations",
+        "reconfiguration-flow",
+        "repair-issues",
+        "stale-devices",
+    ),
+    "platinum": (
+        "async-dependency",
+        "inject-websession",
+        "strict-typing",
+    ),
+}
+RULES = tuple(rule for rules in TIERS.values() for rule in rules)
 DISCOVERY_KEYS = ("bluetooth", "dhcp", "mqtt", "ssdp", "usb", "zeroconf")
 
 
@@ -144,6 +150,22 @@ def check_done(done: set[str]) -> list[str]:
     ]
 
 
+def check_tier(rules: dict[str, Any]) -> list[str]:
+    """Check that the tier in manifest.json has every rule up to it done or exempt."""
+    tier = json.loads(_source("manifest.json")).get("quality_scale")
+    if tier is None:
+        return []
+    if tier not in TIERS:
+        return [f"manifest.json claims unknown tier {tier}"]
+    names = list(TIERS)
+    required = [rule for name in names[: names.index(tier) + 1] for rule in TIERS[name]]
+    return [
+        f"manifest.json claims {tier}, but {rule} is neither done nor exempt"
+        for rule in required
+        if rule in rules and _status(rules[rule])[0] not in {"done", "exempt"}
+    ]
+
+
 def main() -> int:
     """Run every check and print the problems."""
     data = load_yaml_dict(QUALITY_SCALE)
@@ -154,6 +176,7 @@ def main() -> int:
     errors = check_schema(rules)
     done = {name for name, value in rules.items() if _status(value)[0] == "done"}
     errors += check_done(done)
+    errors += check_tier(rules)
     for error in errors:
         print(f"quality_scale.yaml: {error}")
     if errors:

@@ -11,6 +11,7 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/AlCalzone/ha-comfoconnect-modbus/issues",
   "loggers": ["comfoconnect_pro_modbus", "modbus_connection", "tmodbus"],
+  "quality_scale": "platinum",
   "requirements": ["comfoconnect-pro-modbus==0.1.0"],
   "version": "0.1.0"
 }

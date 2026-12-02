@@ -7,6 +7,7 @@ from typing import override
 from comfoconnect_pro_modbus import ALARM_SLOTS, CO2_ZONES, AlarmCode, ComfoConnectPro
 
 from homeassistant.components.sensor import (
+    DOMAIN as SENSOR_DOMAIN,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -21,6 +22,7 @@ from homeassistant.const import (
     UnitOfVolumeFlowRate,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import (
     ChildDeviceInfo,
     async_get_device_id_by_identifier,
@@ -162,6 +164,11 @@ SENSOR_DESCRIPTIONS: tuple[ComfoConnectProSensorDescription, ...] = (
 )
 
 
+def co2_zone_identifier(entry_id: str, zone: int) -> tuple[str, str]:
+    """Return the device identifier of CO₂ zone ``zone``."""
+    return (DOMAIN, f"{entry_id}_co2_zone_{zone}")
+
+
 def co2_sensor(zone: int) -> ComfoConnectProSensorDescription:
     """Describe the CO₂ sensor of ``zone``."""
     return ComfoConnectProSensorDescription(
@@ -192,6 +199,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up the ComfoConnect PRO sensor platform."""
     coordinator = entry.runtime_data
+    entity_registry = er.async_get(hass)
     added: set[str] = set()
     async_add_entities(
         ComfoConnectProSensor(coordinator, description)
@@ -201,6 +209,17 @@ async def async_setup_entry(
     @callback
     def _async_add_optional_sensors() -> None:
         """Add an optional sensor the first time it reports a value."""
+        # Add a sensor again once it reports after its device was deleted
+        added.difference_update(
+            [
+                key
+                for key in added
+                if entity_registry.async_get_entity_id(
+                    SENSOR_DOMAIN, DOMAIN, f"{entry.entry_id}_{key}"
+                )
+                is None
+            ]
+        )
         new = [
             description
             for description in OPTIONAL_SENSOR_DESCRIPTIONS
@@ -233,7 +252,7 @@ class ComfoConnectProSensor(ComfoConnectProEntity, SensorEntity):
         if (zone := entity_description.co2_zone) is not None:
             entry = coordinator.config_entry
             self._attr_device_info = ChildDeviceInfo(
-                identifiers={(DOMAIN, f"{entry.entry_id}_co2_zone_{zone}")},
+                identifiers={co2_zone_identifier(entry.entry_id, zone)},
                 translation_key="co2_zone",
                 translation_placeholders={"number": str(zone)},
                 parent_device_id=async_get_device_id_by_identifier(

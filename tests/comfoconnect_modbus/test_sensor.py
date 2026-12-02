@@ -10,16 +10,45 @@ from pytest_homeassistant.common import (
     async_fire_time_changed,
     snapshot_platform,
 )
+from pytest_homeassistant.typing import WebSocketGenerator
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.comfoconnect_modbus.const import DOMAIN, SCAN_INTERVAL
 from homeassistant.const import STATE_UNKNOWN, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.setup import async_setup_component
 
 from . import INPUT, seed, setup_integration
 
+CO2_ZONE_1 = "sensor.comfoair_co2_zone_1_carbon_dioxide"
 CO2_ZONE_2 = "sensor.comfoair_co2_zone_2_carbon_dioxide"
+
+
+async def _poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    """Run the next regular poll."""
+    freezer.tick(timedelta(seconds=SCAN_INTERVAL))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def _remove_device(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, device_id: str
+) -> bool:
+    """Delete a device like the device page does, and return whether it worked."""
+    assert await async_setup_component(hass, "config", {})
+    client = await hass_ws_client(hass)
+    response = await client.remove_device(device_id)
+    await hass.async_block_till_done()
+    return bool(response["success"])
+
+
+def _device_id(entity_registry: er.EntityRegistry, entity_id: str) -> str:
+    """Return the ID of the device that holds ``entity_id``."""
+    entity = entity_registry.async_get(entity_id)
+    assert entity
+    assert entity.device_id
+    return entity.device_id
 
 
 @pytest.fixture
@@ -203,3 +232,152 @@ async def test_co2_zone_returns_after_a_reload_while_absent(
     )
     assert gateway
     assert zone.parent_device_id == gateway.id
+
+
+async def test_remove_silent_co2_zone_device(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    init_integration: MockConfigEntry,
+    mock_unit: MockModbusUnit,
+) -> None:
+    """Test that a CO₂ zone device can be deleted once its zone reads no CO₂."""
+    device_id = _device_id(entity_registry, CO2_ZONE_1)
+    seed(mock_unit, input_registers={0x0012: 0})  # CO₂ zone 1
+    await _poll(hass, freezer)
+
+    assert await _remove_device(hass, hass_ws_client, device_id)
+
+    assert device_registry.async_get(device_id) is None
+    assert entity_registry.async_get(CO2_ZONE_1) is None
+    assert hass.states.get(CO2_ZONE_1) is None
+    # Zone 1 stays deleted while it reads 0
+    await _poll(hass, freezer)
+    assert hass.states.get(CO2_ZONE_1) is None
+
+
+async def test_removed_co2_zone_returns_when_it_reports(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    init_integration: MockConfigEntry,
+    mock_unit: MockModbusUnit,
+) -> None:
+    """Test that a deleted CO₂ zone gets its device back when it reports again."""
+    seed(mock_unit, input_registers={0x0012: 0})  # CO₂ zone 1
+    await _poll(hass, freezer)
+    assert await _remove_device(
+        hass, hass_ws_client, _device_id(entity_registry, CO2_ZONE_1)
+    )
+
+    seed(mock_unit, input_registers={0x0012: 702})  # CO₂ zone 1
+    await _poll(hass, freezer)
+
+    assert hass.states.get(CO2_ZONE_1).state == "702"
+    zone = device_registry.async_get(_device_id(entity_registry, CO2_ZONE_1))
+    assert zone
+    assert zone.name == "CO₂ zone 1"
+
+
+async def test_remove_reporting_co2_zone_device_refused(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a CO₂ zone device can't be deleted while its zone reports."""
+    device_id = _device_id(entity_registry, CO2_ZONE_1)
+
+    assert not await _remove_device(hass, hass_ws_client, device_id)
+
+    assert device_registry.async_get(device_id)
+    assert hass.states.get(CO2_ZONE_1).state == "640"
+
+
+async def test_remove_gateway_device_refused(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    device_registry: dr.DeviceRegistry,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that the gateway's device can't be deleted."""
+    gateway = device_registry.async_get_device_by_identifier(
+        (DOMAIN, init_integration.entry_id), init_integration.entry_id
+    )
+    assert gateway
+
+    assert not await _remove_device(hass, hass_ws_client, gateway.id)
+
+    assert device_registry.async_get(gateway.id)
+
+
+async def test_remove_co2_zone_device_of_unloaded_entry(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a CO₂ zone device of an unloaded entry can be deleted."""
+    device_id = _device_id(entity_registry, CO2_ZONE_1)
+    assert await hass.config_entries.async_unload(init_integration.entry_id)
+
+    # Zone 1 still reports. An unloaded entry can't tell.
+    assert await _remove_device(hass, hass_ws_client, device_id)
+
+    assert device_registry.async_get(device_id) is None
+
+
+async def test_removed_disabled_co2_zone_returns_when_it_reports(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    init_integration: MockConfigEntry,
+    mock_unit: MockModbusUnit,
+) -> None:
+    """Test that a deleted CO₂ zone with a disabled sensor comes back when it reports."""
+    entity_registry.async_update_entity(
+        CO2_ZONE_1, disabled_by=er.RegistryEntryDisabler.USER
+    )
+    assert await hass.config_entries.async_reload(init_integration.entry_id)
+    await hass.async_block_till_done()
+    # The disabled sensor has a registry entry but no state
+    assert hass.states.get(CO2_ZONE_1) is None
+    seed(mock_unit, input_registers={0x0012: 0})  # CO₂ zone 1
+    await _poll(hass, freezer)
+    assert await _remove_device(
+        hass, hass_ws_client, _device_id(entity_registry, CO2_ZONE_1)
+    )
+    assert entity_registry.async_get(CO2_ZONE_1) is None
+
+    seed(mock_unit, input_registers={0x0012: 702})  # CO₂ zone 1
+    await _poll(hass, freezer)
+
+    entity = entity_registry.async_get(CO2_ZONE_1)
+    assert entity
+    # The entity registry restores the settings of a deleted entity
+    assert entity.disabled_by is er.RegistryEntryDisabler.USER
+
+
+async def test_renamed_co2_zone_sensor_not_added_twice(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that renaming a CO₂ zone sensor keeps it from being added again."""
+    entity_registry.async_update_entity(CO2_ZONE_1, new_entity_id="sensor.bedroom_co2")
+    await hass.async_block_till_done()
+
+    await _poll(hass, freezer)
+
+    assert hass.states.get("sensor.bedroom_co2").state == "640"
+    assert hass.states.get(CO2_ZONE_1) is None
+    assert "does not generate unique IDs" not in caplog.text
