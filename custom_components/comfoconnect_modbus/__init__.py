@@ -14,7 +14,7 @@ from .coordinator import (
     ComfoConnectProDataUpdateCoordinator,
 )
 
-PLATFORMS: list[Platform] = [Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.FAN, Platform.SENSOR]
 
 
 async def async_setup_entry(

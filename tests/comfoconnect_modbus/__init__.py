@@ -1,10 +1,12 @@
 """Tests for the Zehnder ComfoConnect PRO integration."""
 
+from datetime import timedelta
 from unittest.mock import patch
 
 from comfoconnect_pro_modbus.model import address
+from freezegun.api import FrozenDateTimeFactory
 from modbus_connection.mock import MockModbusUnit
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.comfoconnect_modbus.const import (
     CONF_BAUDRATE,
@@ -12,6 +14,7 @@ from custom_components.comfoconnect_modbus.const import (
     CONF_UNIT_ID,
     TYPE_SERIAL,
     TYPE_TCP,
+    WRITE_SETTLE_TIME,
 )
 from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_PORT, CONF_TYPE, Platform
 from homeassistant.core import HomeAssistant
@@ -94,3 +97,12 @@ async def setup_integration(
     with patch("custom_components.comfoconnect_modbus.PLATFORMS", platforms):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def wait_for_write_refresh(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Run the refresh that a write schedules once the unit had time to show it."""
+    freezer.tick(timedelta(seconds=WRITE_SETTLE_TIME))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()

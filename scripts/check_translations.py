@@ -130,14 +130,23 @@ def check_entities(checker: Checker, module: ModuleType) -> None:
                 checker.errors.append(f"{where}: no translation key or device class")
             continue
         key = f"entity.{platform}.{description.translation_key}"
-        checker.require(
-            f"{key}.name",
-            set(description.translation_placeholders or {}),
-            where=where,
-        )
+        # An entity with `name=None` takes the device name, so it has no
+        # name string
+        if description.name is not None:
+            checker.require(
+                f"{key}.name",
+                set(description.translation_placeholders or {}),
+                where=where,
+            )
         options = getattr(description, "options", None)
         if getattr(description, "device_class", None) is SensorDeviceClass.ENUM:
             checker.require_group(f"{key}.state", set(options or ()), where=where)
+        if preset_modes := getattr(module, "PRESET_MODES", None):
+            checker.require_group(
+                f"{key}.state_attributes.preset_mode.state",
+                set(preset_modes),
+                where=where,
+            )
 
 
 def _keyword(call: ast.Call, name: str) -> ast.expr | None:

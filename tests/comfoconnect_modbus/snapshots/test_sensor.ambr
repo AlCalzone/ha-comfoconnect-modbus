@@ -1,5 +1,5 @@
 # serializer version: 1
-# name: test_sensors[sensor.comfoair_active_error_1-entry]
+# name: test_sensors[platforms0][sensor.comfoair_active_error_1-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -104,7 +104,7 @@
     'unit_of_measurement': None,
   })
 # ---
-# name: test_sensors[sensor.comfoair_active_error_1-state]
+# name: test_sensors[platforms0][sensor.comfoair_active_error_1-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'enum',
@@ -185,7 +185,7 @@
     'state': 'filter_warning_flag',
   })
 # ---
-# name: test_sensors[sensor.comfoair_active_error_2-entry]
+# name: test_sensors[platforms0][sensor.comfoair_active_error_2-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -290,7 +290,7 @@
     'unit_of_measurement': None,
   })
 # ---
-# name: test_sensors[sensor.comfoair_active_error_2-state]
+# name: test_sensors[platforms0][sensor.comfoair_active_error_2-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'enum',
@@ -371,7 +371,7 @@
     'state': 'none',
   })
 # ---
-# name: test_sensors[sensor.comfoair_active_error_3-entry]
+# name: test_sensors[platforms0][sensor.comfoair_active_error_3-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -476,7 +476,7 @@
     'unit_of_measurement': None,
   })
 # ---
-# name: test_sensors[sensor.comfoair_active_error_3-state]
+# name: test_sensors[platforms0][sensor.comfoair_active_error_3-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'enum',
@@ -557,7 +557,7 @@
     'state': 'none',
   })
 # ---
-# name: test_sensors[sensor.comfoair_active_error_4-entry]
+# name: test_sensors[platforms0][sensor.comfoair_active_error_4-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -662,7 +662,7 @@
     'unit_of_measurement': None,
   })
 # ---
-# name: test_sensors[sensor.comfoair_active_error_4-state]
+# name: test_sensors[platforms0][sensor.comfoair_active_error_4-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'enum',
@@ -743,7 +743,7 @@
     'state': 'none',
   })
 # ---
-# name: test_sensors[sensor.comfoair_active_error_5-entry]
+# name: test_sensors[platforms0][sensor.comfoair_active_error_5-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -848,7 +848,7 @@
     'unit_of_measurement': None,
   })
 # ---
-# name: test_sensors[sensor.comfoair_active_error_5-state]
+# name: test_sensors[platforms0][sensor.comfoair_active_error_5-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'enum',
@@ -929,7 +929,7 @@
     'state': 'none',
   })
 # ---
-# name: test_sensors[sensor.comfoair_airflow-entry]
+# name: test_sensors[platforms0][sensor.comfoair_airflow-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -971,7 +971,7 @@
     'unit_of_measurement': <UnitOfVolumeFlowRate.CUBIC_METERS_PER_HOUR: 'm³/h'>,
   })
 # ---
-# name: test_sensors[sensor.comfoair_airflow-state]
+# name: test_sensors[platforms0][sensor.comfoair_airflow-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'volume_flow_rate',
@@ -987,7 +987,7 @@
     'state': '175',
   })
 # ---
-# name: test_sensors[sensor.comfoair_boost_time_remaining-entry]
+# name: test_sensors[platforms0][sensor.comfoair_boost_time_remaining-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1030,7 +1030,7 @@
     'unit_of_measurement': <UnitOfTime.MINUTES: 'min'>,
   })
 # ---
-# name: test_sensors[sensor.comfoair_boost_time_remaining-state]
+# name: test_sensors[platforms0][sensor.comfoair_boost_time_remaining-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'duration',
@@ -1045,7 +1045,7 @@
     'state': '30.0',
   })
 # ---
-# name: test_sensors[sensor.comfoair_co2_zone_1_carbon_dioxide-entry]
+# name: test_sensors[platforms0][sensor.comfoair_co2_zone_1_carbon_dioxide-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1084,7 +1084,7 @@
     'unit_of_measurement': <UnitOfRatio.PARTS_PER_MILLION: 'ppm'>,
   })
 # ---
-# name: test_sensors[sensor.comfoair_co2_zone_1_carbon_dioxide-state]
+# name: test_sensors[platforms0][sensor.comfoair_co2_zone_1_carbon_dioxide-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'carbon_dioxide',
@@ -1100,7 +1100,7 @@
     'state': '640',
   })
 # ---
-# name: test_sensors[sensor.comfoair_co2_zone_3_carbon_dioxide-entry]
+# name: test_sensors[platforms0][sensor.comfoair_co2_zone_3_carbon_dioxide-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1139,7 +1139,7 @@
     'unit_of_measurement': <UnitOfRatio.PARTS_PER_MILLION: 'ppm'>,
   })
 # ---
-# name: test_sensors[sensor.comfoair_co2_zone_3_carbon_dioxide-state]
+# name: test_sensors[platforms0][sensor.comfoair_co2_zone_3_carbon_dioxide-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'carbon_dioxide',
@@ -1155,7 +1155,7 @@
     'state': '812',
   })
 # ---
-# name: test_sensors[sensor.comfoair_comfort_temperature-entry]
+# name: test_sensors[platforms0][sensor.comfoair_comfort_temperature-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1197,7 +1197,7 @@
     'unit_of_measurement': <UnitOfTemperature.CELSIUS: '°C'>,
   })
 # ---
-# name: test_sensors[sensor.comfoair_comfort_temperature-state]
+# name: test_sensors[platforms0][sensor.comfoair_comfort_temperature-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'temperature',
@@ -1213,7 +1213,7 @@
     'state': '22.0',
   })
 # ---
-# name: test_sensors[sensor.comfoair_exhaust_air_humidity-entry]
+# name: test_sensors[platforms0][sensor.comfoair_exhaust_air_humidity-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1252,7 +1252,7 @@
     'unit_of_measurement': '%',
   })
 # ---
-# name: test_sensors[sensor.comfoair_exhaust_air_humidity-state]
+# name: test_sensors[platforms0][sensor.comfoair_exhaust_air_humidity-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'humidity',
@@ -1268,7 +1268,7 @@
     'state': '81',
   })
 # ---
-# name: test_sensors[sensor.comfoair_exhaust_air_temperature-entry]
+# name: test_sensors[platforms0][sensor.comfoair_exhaust_air_temperature-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1310,7 +1310,7 @@
     'unit_of_measurement': <UnitOfTemperature.CELSIUS: '°C'>,
   })
 # ---
-# name: test_sensors[sensor.comfoair_exhaust_air_temperature-state]
+# name: test_sensors[platforms0][sensor.comfoair_exhaust_air_temperature-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'temperature',
@@ -1326,7 +1326,7 @@
     'state': '5.2',
   })
 # ---
-# name: test_sensors[sensor.comfoair_extract_air_humidity-entry]
+# name: test_sensors[platforms0][sensor.comfoair_extract_air_humidity-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1365,7 +1365,7 @@
     'unit_of_measurement': '%',
   })
 # ---
-# name: test_sensors[sensor.comfoair_extract_air_humidity-state]
+# name: test_sensors[platforms0][sensor.comfoair_extract_air_humidity-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'humidity',
@@ -1381,7 +1381,7 @@
     'state': '47',
   })
 # ---
-# name: test_sensors[sensor.comfoair_extract_air_temperature-entry]
+# name: test_sensors[platforms0][sensor.comfoair_extract_air_temperature-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1423,7 +1423,7 @@
     'unit_of_measurement': <UnitOfTemperature.CELSIUS: '°C'>,
   })
 # ---
-# name: test_sensors[sensor.comfoair_extract_air_temperature-state]
+# name: test_sensors[platforms0][sensor.comfoair_extract_air_temperature-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'temperature',
@@ -1439,7 +1439,7 @@
     'state': '21.8',
   })
 # ---
-# name: test_sensors[sensor.comfoair_filter_days_remaining-entry]
+# name: test_sensors[platforms0][sensor.comfoair_filter_days_remaining-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1481,7 +1481,7 @@
     'unit_of_measurement': <UnitOfTime.DAYS: 'd'>,
   })
 # ---
-# name: test_sensors[sensor.comfoair_filter_days_remaining-state]
+# name: test_sensors[platforms0][sensor.comfoair_filter_days_remaining-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'duration',
@@ -1497,7 +1497,7 @@
     'state': '23',
   })
 # ---
-# name: test_sensors[sensor.comfoair_outdoor_air_humidity-entry]
+# name: test_sensors[platforms0][sensor.comfoair_outdoor_air_humidity-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1536,7 +1536,7 @@
     'unit_of_measurement': '%',
   })
 # ---
-# name: test_sensors[sensor.comfoair_outdoor_air_humidity-state]
+# name: test_sensors[platforms0][sensor.comfoair_outdoor_air_humidity-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'humidity',
@@ -1552,7 +1552,7 @@
     'state': '90',
   })
 # ---
-# name: test_sensors[sensor.comfoair_outdoor_air_temperature-entry]
+# name: test_sensors[platforms0][sensor.comfoair_outdoor_air_temperature-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1594,7 +1594,7 @@
     'unit_of_measurement': <UnitOfTemperature.CELSIUS: '°C'>,
   })
 # ---
-# name: test_sensors[sensor.comfoair_outdoor_air_temperature-state]
+# name: test_sensors[platforms0][sensor.comfoair_outdoor_air_temperature-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'temperature',
@@ -1610,7 +1610,7 @@
     'state': '-3.5',
   })
 # ---
-# name: test_sensors[sensor.comfoair_room_humidity-entry]
+# name: test_sensors[platforms0][sensor.comfoair_room_humidity-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1649,7 +1649,7 @@
     'unit_of_measurement': '%',
   })
 # ---
-# name: test_sensors[sensor.comfoair_room_humidity-state]
+# name: test_sensors[platforms0][sensor.comfoair_room_humidity-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'humidity',
@@ -1665,7 +1665,7 @@
     'state': '48',
   })
 # ---
-# name: test_sensors[sensor.comfoair_room_temperature-entry]
+# name: test_sensors[platforms0][sensor.comfoair_room_temperature-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1707,7 +1707,7 @@
     'unit_of_measurement': <UnitOfTemperature.CELSIUS: '°C'>,
   })
 # ---
-# name: test_sensors[sensor.comfoair_room_temperature-state]
+# name: test_sensors[platforms0][sensor.comfoair_room_temperature-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'temperature',
@@ -1723,7 +1723,7 @@
     'state': '21.5',
   })
 # ---
-# name: test_sensors[sensor.comfoair_supply_air_humidity-entry]
+# name: test_sensors[platforms0][sensor.comfoair_supply_air_humidity-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1762,7 +1762,7 @@
     'unit_of_measurement': '%',
   })
 # ---
-# name: test_sensors[sensor.comfoair_supply_air_humidity-state]
+# name: test_sensors[platforms0][sensor.comfoair_supply_air_humidity-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'humidity',
@@ -1778,7 +1778,7 @@
     'state': '33',
   })
 # ---
-# name: test_sensors[sensor.comfoair_supply_air_temperature-entry]
+# name: test_sensors[platforms0][sensor.comfoair_supply_air_temperature-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -1820,7 +1820,7 @@
     'unit_of_measurement': <UnitOfTemperature.CELSIUS: '°C'>,
   })
 # ---
-# name: test_sensors[sensor.comfoair_supply_air_temperature-state]
+# name: test_sensors[platforms0][sensor.comfoair_supply_air_temperature-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'temperature',

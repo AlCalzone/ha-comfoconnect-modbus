@@ -1,5 +1,19 @@
 {
   "entity": {
+    "fan": {
+      "ventilation": {
+        "default": "mdi:fan",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "mdi:fan-auto",
+              "away": "mdi:home-export-outline",
+              "boost": "mdi:fan-plus"
+            }
+          }
+        }
+      }
+    },
     "sensor": {
       "active_error": {
         "default": "mdi:alert-circle-outline"

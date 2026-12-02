@@ -12,6 +12,11 @@ DEFAULT_PARITY = "even"
 DEFAULT_PORT = 502
 DEFAULT_UNIT_ID = 1
 SCAN_INTERVAL = 30
+# `WRITE_SETTLE_TIME` is how long to wait for the unit to show a write, in seconds.
+# Coils follow in under 0.5 s and the preset register in about 2 s.
+WRITE_SETTLE_TIME = 3
+# `BOOST_DURATION` is the boost length the fan writes before each boost, in seconds
+BOOST_DURATION = 1800
 
 # `BAUDRATES` lists the baud rates that the gateway's Protocols and services page offers
 BAUDRATES = (
