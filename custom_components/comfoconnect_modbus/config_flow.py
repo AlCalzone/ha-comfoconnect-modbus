@@ -13,7 +13,12 @@ from modbus_connection import ModbusError, ModbusSerialParams, ModbusTcpParams
 import probatio
 
 from homeassistant.components.modbus import async_get_temporary_unit
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigEntryState,
+    ConfigFlow,
+    ConfigFlowResult,
+)
 from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_PORT, CONF_TYPE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -45,6 +50,9 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+STEP_RECONFIGURE_SERIAL = "reconfigure_serial"
+STEP_RECONFIGURE_TCP = "reconfigure_tcp"
 
 UNIT_ID_SELECTOR = probatio.All(
     NumberSelector(NumberSelectorConfig(mode=NumberSelectorMode.BOX, min=1, max=247)),
@@ -189,6 +197,89 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders=description_placeholders,
         )
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Let the user pick how the gateway is reached now."""
+        return self.async_show_menu(
+            step_id="reconfigure",
+            menu_options=[STEP_RECONFIGURE_TCP, STEP_RECONFIGURE_SERIAL],
+        )
+
+    async def async_step_reconfigure_tcp(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Handle a gateway that is now reached over the network."""
+        return await self._async_step_reconfigure_link(
+            STEP_RECONFIGURE_TCP, TYPE_TCP, STEP_TCP_DATA_SCHEMA, user_input
+        )
+
+    async def async_step_reconfigure_serial(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Handle a gateway that is now reached over RS-485."""
+        return await self._async_step_reconfigure_link(
+            STEP_RECONFIGURE_SERIAL, TYPE_SERIAL, STEP_SERIAL_DATA_SCHEMA, user_input
+        )
+
+    async def _async_step_reconfigure_link(
+        self,
+        step_id: str,
+        connection_type: str,
+        schema: probatio.Schema,
+        user_input: dict[str, Any] | None,
+    ) -> ConfigFlowResult:
+        """Ask for the new link settings, then probe the gateway with them."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        description_placeholders: dict[str, str] = {}
+        if user_input is not None:
+            data = _link_data(connection_type, user_input)
+            self._async_abort_entries_match(_link_identity(data))
+            released = await self._async_release_link(entry, data)
+            updated = False
+            try:
+                errors, description_placeholders = await self._async_validate(data)
+                if not errors:
+                    self._async_abort_entries_match(_link_identity(data))
+                    updated = True
+                    return self.async_update_reload_and_abort(entry, data=data)
+            finally:
+                # Set the entry back up on its old settings, unless the update
+                # reloads it on the new ones
+                if released and not updated:
+                    await self.hass.config_entries.async_setup(entry.entry_id)
+        elif entry.data[CONF_TYPE] == connection_type:
+            user_input = dict(entry.data)
+
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(
+                schema, _suggested(user_input)
+            ),
+            errors=errors,
+            description_placeholders=description_placeholders,
+        )
+
+    async def _async_release_link(
+        self, entry: ConfigEntry, data: Mapping[str, Any]
+    ) -> bool:
+        """Unload the entry if it holds the endpoint with other link settings.
+
+        Return whether the entry was unloaded.
+        """
+        # The shared connection refuses other link settings for an endpoint
+        # while the entry holds it
+        current = create_modbus_params(entry.data)
+        new = create_modbus_params(data)
+        if (
+            entry.state is not ConfigEntryState.LOADED
+            or new.endpoint != current.endpoint
+            or new == current
+        ):
+            return False
+        return await self.hass.config_entries.async_unload(entry.entry_id)
+
     async def _async_validate(
         self, data: dict[str, Any]
     ) -> tuple[dict[str, str], dict[str, str]]:
@@ -202,11 +293,24 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
             return {"base": "no_ventilation_unit"}, {"state": str(err.code)}
         except (ModbusError, HomeAssistantError) as err:
             _LOGGER.debug("Could not reach the gateway: %r", err)
+            if (
+                isinstance(err, HomeAssistantError)
+                and err.translation_key == "device_in_use"
+            ):
+                # Another config entry holds the endpoint with other link settings
+                return {"base": "link_in_use"}, {"endpoint": _endpoint(data)}
             return {"base": "cannot_connect"}, {}
         except Exception:
             _LOGGER.exception("Unexpected error while probing the gateway")
             return {"base": "unknown"}, {}
         return {}, {}
+
+
+def _endpoint(data: Mapping[str, Any]) -> str:
+    """Return the serial port, or the host and port, as the user entered them."""
+    if data[CONF_TYPE] == TYPE_SERIAL:
+        return str(data[CONF_DEVICE])
+    return f"{data[CONF_HOST]}:{data[CONF_PORT]}"
 
 
 def _suggested(user_input: Mapping[str, Any] | None) -> dict[str, Any] | None:

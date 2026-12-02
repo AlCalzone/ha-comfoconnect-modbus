@@ -208,6 +208,8 @@ def check_source(checker: Checker, path: Path) -> None:
         name = _call_name(node)
         if name in {"_async_abort_entries_match", "_abort_if_unique_id_configured"}:
             checker.require("config.abort.already_configured", where=where)
+        if name == "async_update_reload_and_abort":
+            checker.require("config.abort.reconfigure_successful", where=where)
         if name == "async_abort" and (reason := _string(_keyword(node, "reason"))):
             checker.require(f"config.abort.{reason}", where=where)
         if not (translation_key := _string(_keyword(node, "translation_key"))):
@@ -239,7 +241,9 @@ def check_config_flow(checker: Checker, module: ModuleType) -> None:
             if name.startswith("async_step_") and name in vars(flow)
         }
         for step in steps:
-            schema = getattr(module, f"STEP_{step.upper()}_DATA_SCHEMA", None)
+            # A reconfigure step reuses the schema of the setup step it mirrors
+            schema_step = step.removeprefix("reconfigure_")
+            schema = getattr(module, f"STEP_{schema_step.upper()}_DATA_SCHEMA", None)
             key = f"config.step.{step}"
             if checker.lookup(key) is None:
                 checker.errors.append(f"config flow: no strings for {key}")
