@@ -34,9 +34,7 @@ rules:
     comment: The gateway has no serial number or other identifier readable over Modbus. The config flow aborts when an entry with the same link exists, which is host and port for Modbus TCP, and serial port and unit ID for Modbus RTU. The same gateway added once by IP address and once by hostname is not caught.
 
   # Silver
-  action-exceptions:
-    status: exempt
-    comment: This integration does not register any actions, and its entities only read.
+  action-exceptions: done
   config-entry-unloading: done
   docs-configuration-parameters:
     status: exempt
