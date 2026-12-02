@@ -167,3 +167,18 @@ async def test_unavailable_while_comfocool_is_missing(
     await _poll(hass, freezer)
 
     assert hass.states.get(COMFOCOOL).state == STATE_ON
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default", "init_integration")
+async def test_unavailable_while_the_status_read_fails(
+    hass: HomeAssistant, mock_unit: MockModbusUnit, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test that the switch is unavailable while its alarm can't be read."""
+    # Input register 0x0001 is the first register of the status block
+    mock_unit.fail_read(
+        address(0x0001), IllegalDataAddressError(), register_type="input"
+    )
+    await _poll(hass, freezer)
+
+    # The settings block still reads, but the ComfoCool alarm is unknown
+    assert hass.states.get(COMFOCOOL).state == STATE_UNAVAILABLE

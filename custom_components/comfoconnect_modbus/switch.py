@@ -28,7 +28,7 @@ class ComfoConnectProSwitchDescription(
     write_fn: Callable[[Controls, bool], Awaitable[None]]
     # `missing_alarm` is the alarm the unit raises once the hardware behind the
     # switch is no longer detected
-    missing_alarm: AlarmCode | None = None
+    missing_alarm: AlarmCode
 
 
 SWITCH_DESCRIPTIONS: tuple[ComfoConnectProSwitchDescription, ...] = (
@@ -67,8 +67,11 @@ class ComfoConnectProSwitch(ComfoConnectProEntity, SwitchEntity):
     @override
     def available(self) -> bool:
         """Return False while the unit reports the hardware as no longer detected."""
+        if not super().available:
+            return False
+        # The alarm check must use a fresh status read
         return (
-            super().available
+            "status" not in self.coordinator.data.failed
             and self.entity_description.missing_alarm
             not in self.coordinator.device.status.active_alarms
         )
