@@ -2,17 +2,25 @@
   "config": {
     "abort": {
       "already_configured": "Device is already configured",
-      "reconfigure_successful": "Re-configuration was successful"
+      "cannot_connect": "Failed to connect",
+      "gateway_changed": "Another ComfoConnect PRO took this address since it was discovered. Home Assistant offers that gateway again once it finds it.",
+      "reconfigure_successful": "Re-configuration was successful",
+      "wrong_gateway": "This host is another ComfoConnect PRO. Enter the address of the gateway this entry was set up for, or add the other gateway as a new entry."
     },
     "error": {
       "cannot_connect": "Failed to connect",
       "link_in_use": "Another entry uses {endpoint} with other link settings. Use the same baud rate and parity, or remove the other entry first.",
+      "modbus_tcp_disabled": "The gateway refused the connection on the Modbus TCP port. Select Modbus TCP on the gateway's Protocols and services page, then submit again.",
       "no_path_to_unit": "The gateway answered, but it has no path to a ventilation unit. Check the ComfoNet cable.",
       "no_ventilation_unit": "The gateway answered, but it does not reach a ComfoAir Q or Flex ventilation unit (connection state {state}). Check the ComfoNet cable and the unit's firmware.",
       "tcp_link_in_use": "Another entry uses {endpoint} with other link settings. Remove the other entry first.",
       "unknown": "Unexpected error"
     },
+    "flow_title": "ComfoConnect PRO ({host})",
     "step": {
+      "discovery_confirm": {
+        "description": "Set up the ComfoConnect PRO at {host}? Home Assistant connects over Modbus TCP on port 502 with unit ID 1. If the gateway uses other settings, change them later with Reconfigure."
+      },
       "reconfigure": {
         "description": "Choose how Home Assistant reaches this gateway now.",
         "menu_options": {

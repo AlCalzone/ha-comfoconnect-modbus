@@ -1,10 +1,11 @@
 """Tests for the Zehnder ComfoConnect PRO integration setup."""
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Generator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Any
-from unittest.mock import MagicMock, _patch, patch
+from unittest.mock import AsyncMock, MagicMock, _patch, patch
 
 from comfoconnect_pro_modbus.model import address
 from freezegun.api import FrozenDateTimeFactory
@@ -34,7 +35,12 @@ from custom_components.comfoconnect_modbus.const import (
     TYPE_SERIAL,
 )
 from homeassistant.components.modbus import async_get_temporary_unit
-from homeassistant.config_entries import SOURCE_USER, ConfigEntryState, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_IGNORE,
+    SOURCE_USER,
+    ConfigEntryState,
+    ConfigFlowResult,
+)
 from homeassistant.const import CONF_DEVICE, CONF_HOST, STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -47,6 +53,8 @@ from . import (
     MOCK_SERIAL_ENTRY_DATA,
     MOCK_SERIAL_INPUT,
     MOCK_TCP_INPUT,
+    MOCK_UUID,
+    OTHER_UUID,
     seed,
     seed_gateway,
 )
@@ -120,6 +128,205 @@ async def test_setup_over_serial(
         ),
         1,
     )
+
+
+@pytest.mark.usefixtures("mock_get_unit")
+@pytest.mark.parametrize("platforms", [[]])
+@pytest.mark.parametrize(
+    ("uuid", "unique_id"),
+    [
+        pytest.param(MOCK_UUID, MOCK_UUID, id="answers"),
+        pytest.param(None, None, id="no_answer"),
+    ],
+)
+async def test_setup_adds_the_uuid_to_an_entry_without_one(
+    hass: HomeAssistant,
+    mock_gateway_uuid: AsyncMock,
+    platforms: list[Platform],
+    uuid: str | None,
+    unique_id: str | None,
+) -> None:
+    """Test that setup makes the gateway's UUID the unique ID of a TCP entry."""
+    mock_gateway_uuid.return_value = uuid
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    mock_gateway_uuid.assert_called_once_with("192.168.1.100")
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.unique_id == unique_id
+
+
+@pytest.mark.usefixtures("mock_get_unit")
+@pytest.mark.parametrize("platforms", [[]])
+async def test_setup_keeps_a_uuid_another_entry_has(
+    hass: HomeAssistant,
+    platforms: list[Platform],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test that setup leaves the unique ID alone when another entry has the UUID."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        data={**MOCK_ENTRY_DATA, CONF_HOST: "comfoconnectpro.local"},
+        unique_id=MOCK_UUID,
+    ).add_to_hass(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.unique_id is None
+    assert (
+        "Another entry already has the ComfoConnect PRO at 192.168.1.100" in caplog.text
+    )
+
+
+@pytest.mark.usefixtures("mock_get_unit")
+@pytest.mark.parametrize("platforms", [[]])
+@pytest.mark.parametrize(
+    ("data", "unique_id"),
+    [
+        pytest.param(MOCK_ENTRY_DATA, MOCK_UUID, id="has_uuid"),
+        # RS-485 has no network to ask for the UUID
+        pytest.param(MOCK_SERIAL_ENTRY_DATA, None, id="serial"),
+    ],
+)
+async def test_setup_does_not_ask_for_the_uuid(
+    hass: HomeAssistant,
+    mock_gateway_uuid: AsyncMock,
+    platforms: list[Platform],
+    data: dict[str, Any],
+    unique_id: str | None,
+) -> None:
+    """Test that setup asks for the UUID only for a TCP entry without one."""
+    entry = MockConfigEntry(domain=DOMAIN, data=data, unique_id=unique_id)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert entry.state is ConfigEntryState.LOADED
+    mock_gateway_uuid.assert_not_called()
+
+
+@pytest.mark.usefixtures("mock_get_unit")
+@pytest.mark.parametrize("platforms", [[]])
+async def test_setup_replaces_an_ignored_discovery(
+    hass: HomeAssistant, platforms: list[Platform]
+) -> None:
+    """Test that the entry takes the UUID from an ignored discovery of the gateway."""
+    ignored = MockConfigEntry(
+        domain=DOMAIN, source=SOURCE_IGNORE, data={}, unique_id=MOCK_UUID
+    )
+    ignored.add_to_hass(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert entry.unique_id == MOCK_UUID
+    assert hass.config_entries.async_get_entry(ignored.entry_id) is None
+
+
+@pytest.mark.usefixtures("mock_get_unit")
+@pytest.mark.parametrize("platforms", [[]])
+async def test_setup_does_not_wait_for_the_uuid(
+    hass: HomeAssistant, mock_gateway_uuid: AsyncMock, platforms: list[Platform]
+) -> None:
+    """Test that setup finishes while the gateway's UUID is still unknown."""
+    answer = asyncio.Event()
+
+    async def _wait_for_answer(host: str) -> str:
+        await answer.wait()
+        return MOCK_UUID
+
+    mock_gateway_uuid.side_effect = _wait_for_answer
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
+    entry.add_to_hass(hass)
+
+    # The timeout fails the test if setup waits for the answer
+    async with asyncio.timeout(5):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.unique_id is None
+
+    answer.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert entry.unique_id == MOCK_UUID
+
+
+@pytest.mark.usefixtures("mock_get_unit")
+@pytest.mark.parametrize("platforms", [[]])
+@pytest.mark.parametrize(
+    ("changes", "unique_id"),
+    [
+        # A reconfigure onto another host commits before the reload
+        pytest.param(
+            {"data": {**MOCK_ENTRY_DATA, CONF_HOST: "192.168.1.101"}},
+            None,
+            id="new_data",
+        ),
+        # A reconfigure that read the new host's UUID itself
+        pytest.param({"unique_id": OTHER_UUID}, OTHER_UUID, id="new_unique_id"),
+    ],
+)
+async def test_setup_drops_the_uuid_of_a_reconfigured_entry(
+    hass: HomeAssistant,
+    mock_gateway_uuid: AsyncMock,
+    platforms: list[Platform],
+    changes: dict[str, Any],
+    unique_id: str | None,
+) -> None:
+    """Test that a UUID read for the old settings doesn't land on the entry."""
+    answer = asyncio.Event()
+
+    async def _wait_for_answer(host: str) -> str:
+        await answer.wait()
+        return MOCK_UUID
+
+    mock_gateway_uuid.side_effect = _wait_for_answer
+    ignored = MockConfigEntry(
+        domain=DOMAIN, source=SOURCE_IGNORE, data={}, unique_id=MOCK_UUID
+    )
+    ignored.add_to_hass(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+
+    hass.config_entries.async_update_entry(entry, **changes)
+    answer.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert entry.unique_id == unique_id
+    # The stale UUID must not remove the user's ignored discovery either
+    assert hass.config_entries.async_get_entry(ignored.entry_id) is ignored
+
+
+@pytest.mark.usefixtures("mock_get_unit")
+@pytest.mark.parametrize("platforms", [[]])
+async def test_setup_drops_the_uuid_when_reconfigured_during_cleanup(
+    hass: HomeAssistant, platforms: list[Platform]
+) -> None:
+    """Test that a reconfigure during the ignored-entry removal keeps the UUID off."""
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
+    new_data = {**MOCK_ENTRY_DATA, CONF_HOST: "192.168.1.101"}
+
+    async def _reconfigure_meanwhile(hass: HomeAssistant, unique_id: str) -> None:
+        hass.config_entries.async_update_entry(entry, data=new_data)
+
+    entry.add_to_hass(hass)
+    with patch(
+        "custom_components.comfoconnect_modbus.async_remove_ignored_entry",
+        side_effect=_reconfigure_meanwhile,
+    ):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert entry.data == new_data
+    assert entry.unique_id is None
 
 
 async def test_device_info(

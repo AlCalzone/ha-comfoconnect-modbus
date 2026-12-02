@@ -1,18 +1,23 @@
 """Integrate Zehnder ventilation units through a ComfoConnect PRO gateway."""
 
+import logging
+
 from comfoconnect_pro_modbus import ComfoConnectPro
 
 from homeassistant.components.modbus import async_get_unit
-from homeassistant.const import Platform
+from homeassistant.const import CONF_HOST, CONF_TYPE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
 
-from .config_flow import create_modbus_params
-from .const import CONF_UNIT_ID
+from . import lan_discovery
+from .config_flow import async_remove_ignored_entry, create_modbus_params
+from .const import CONF_UNIT_ID, DOMAIN, TYPE_TCP
 from .coordinator import (
     ComfoConnectProConfigEntry,
     ComfoConnectProDataUpdateCoordinator,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -44,6 +49,11 @@ async def async_setup_entry(
     )
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    if entry.unique_id is None and entry.data[CONF_TYPE] == TYPE_TCP:
+        # Ask in the background, because a blocked UDP port delays the answer 2 s
+        entry.async_create_background_task(
+            hass, _async_set_unique_id(hass, entry), "comfoconnect_modbus UUID"
+        )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -53,3 +63,29 @@ async def async_unload_entry(
 ) -> None:
     """Unload a config entry."""
     await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)
+
+
+async def _async_set_unique_id(
+    hass: HomeAssistant, entry: ComfoConnectProConfigEntry
+) -> None:
+    """Make the gateway's UUID the unique ID of an entry that has none."""
+    data = dict(entry.data)
+
+    def _entry_changed() -> bool:
+        """Return whether a reconfigure changed the entry since the lookup began."""
+        return entry.data != data or entry.unique_id is not None
+
+    uuid = await lan_discovery.async_get_gateway_uuid(data[CONF_HOST])
+    if uuid is None or _entry_changed():
+        return
+    await async_remove_ignored_entry(hass, uuid)
+    if _entry_changed():
+        return
+    if hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, uuid):
+        _LOGGER.warning(
+            "Another entry already has the ComfoConnect PRO at %s. "
+            "Remove one of the two entries",
+            entry.data[CONF_HOST],
+        )
+        return
+    hass.config_entries.async_update_entry(entry, unique_id=uuid)

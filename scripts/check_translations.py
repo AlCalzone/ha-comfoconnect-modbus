@@ -34,6 +34,8 @@ EN_JSON = INTEGRATION / "translations" / "en.json"
 # The scanned categories. A key under one of them that the code does not use
 # is reported as unused.
 CHECKED_CATEGORIES = ("config", "device", "entity", "exceptions", "selector")
+# `DISCOVERY_STEPS` lists the config flow steps that discovery starts
+DISCOVERY_STEPS = {"bluetooth", "dhcp", "mqtt", "ssdp", "usb", "zeroconf"}
 
 # Make custom_components importable as a namespace package
 sys.path.insert(0, str(ROOT))
@@ -195,6 +197,13 @@ def check_source(checker: Checker, path: Path) -> None:
         ):
             error_placeholders[id(error_dict)] = _literal_keys(placeholder_dict)
     for node in ast.walk(tree):
+        # `self.context["title_placeholders"] = {...}` fills the flow title
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(target := node.targets[0], ast.Subscript)
+            and _string(target.slice) == "title_placeholders"
+        ):
+            checker.require("config.flow_title", _literal_keys(node.value), where=where)
         if isinstance(node, ast.Dict) and path.name == "config_flow.py":
             for key, value in zip(node.keys, node.values, strict=True):
                 if _string(key) == "base" and (error := _string(value)):
@@ -212,6 +221,9 @@ def check_source(checker: Checker, path: Path) -> None:
             # Without `reason`, a reconfigure flow aborts with reconfigure_successful
             done_reason = _string(_keyword(node, "reason")) or "reconfigure_successful"
             checker.require(f"config.abort.{done_reason}", where=where)
+        if name == "_abort_if_unique_id_mismatch":
+            mismatch = _string(_keyword(node, "reason")) or "unique_id_mismatch"
+            checker.require(f"config.abort.{mismatch}", where=where)
         if name == "AbortFlow" and node.args and (reason := _string(node.args[0])):
             checker.require(f"config.abort.{reason}", where=where)
         if name == "async_abort" and (reason := _string(_keyword(node, "reason"))):
@@ -244,7 +256,8 @@ def check_config_flow(checker: Checker, module: ModuleType) -> None:
             for name in dir(flow)
             if name.startswith("async_step_") and name in vars(flow)
         }
-        for step in steps:
+        # A discovery step only hands over to a step with its own strings
+        for step in steps - DISCOVERY_STEPS:
             # A reconfigure step reuses the schema of the setup step it mirrors
             schema_step = step.removeprefix("reconfigure_")
             schema = getattr(module, f"STEP_{schema_step.upper()}_DATA_SCHEMA", None)

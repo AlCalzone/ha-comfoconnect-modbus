@@ -1,6 +1,7 @@
 """Config flow for Zehnder ComfoConnect PRO gateways."""
 
 from collections.abc import Iterable, Mapping
+import ipaddress
 import logging
 import os
 from typing import Any, override
@@ -15,6 +16,8 @@ import probatio
 
 from homeassistant.components.modbus import async_get_temporary_unit
 from homeassistant.config_entries import (
+    SOURCE_DHCP,
+    SOURCE_IGNORE,
     SOURCE_RECONFIGURE,
     ConfigEntry,
     ConfigEntryState,
@@ -35,7 +38,9 @@ from homeassistant.helpers.selector import (
     SerialPortSelector,
     TextSelector,
 )
+from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
+from . import lan_discovery
 from .const import (
     BAUDRATES,
     CONF_BAUDRATE,
@@ -152,6 +157,8 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    _discovered_data: dict[str, Any]
+
     @override
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -186,7 +193,7 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
         description_placeholders: dict[str, str] = {}
         if user_input is not None:
             data = _link_data(connection_type, user_input)
-            # The gateway has no serial number, so the link settings identify it
+            await self._async_set_gateway_uuid(data)
             await self._async_abort_if_configured(data)
             errors, description_placeholders = await self._async_check_port(data)
             if not errors:
@@ -203,6 +210,67 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
             description_placeholders=description_placeholders,
+        )
+
+    @override
+    async def async_step_dhcp(
+        self, discovery_info: DhcpServiceInfo
+    ) -> ConfigFlowResult:
+        """Handle a gateway found through DHCP."""
+        ip_address = discovery_info.ip
+        uuid = await lan_discovery.async_get_gateway_uuid(ip_address)
+        if uuid is None:
+            return self.async_abort(reason="cannot_connect")
+        entry = await self.async_set_unique_id(uuid)
+        updates = None
+        # Keep a hostname, because it still leads to the gateway
+        if entry is not None and _is_ip_address(entry.data.get(CONF_HOST)):
+            updates = {CONF_HOST: ip_address}
+        self._abort_if_unique_id_configured(updates=updates)
+        self._discovered_data = {
+            CONF_TYPE: TYPE_TCP,
+            CONF_HOST: ip_address,
+            CONF_PORT: DEFAULT_PORT,
+            CONF_UNIT_ID: DEFAULT_UNIT_ID,
+        }
+        await self._async_abort_if_configured(self._discovered_data)
+        self.context["title_placeholders"] = {"host": ip_address}
+        return await self.async_step_discovery_confirm()
+
+    async def async_step_discovery_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Probe the discovered gateway and ask the user to set it up."""
+        host = self._discovered_data[CONF_HOST]
+        description_placeholders: dict[str, str]
+        uuid = self.unique_id
+        if user_input is not None:
+            # DHCP may have given the address to another gateway since discovery
+            uuid = await lan_discovery.async_get_gateway_uuid(host)
+            if uuid is not None and uuid != self.unique_id:
+                if self.hass.config_entries.async_entry_for_domain_unique_id(
+                    DOMAIN, uuid
+                ):
+                    return self.async_abort(reason="already_configured")
+                return self.async_abort(reason="gateway_changed")
+        if uuid is None:
+            errors, description_placeholders = {"base": "cannot_connect"}, {}
+        else:
+            errors, description_placeholders = await self._async_validate(
+                self._discovered_data
+            )
+        if user_input is not None and not errors:
+            await self._async_abort_if_configured(self._discovered_data)
+            return self.async_create_entry(
+                title=DEFAULT_NAME, data=self._discovered_data
+            )
+        return self.async_show_form(
+            step_id="discovery_confirm",
+            errors=errors,
+            description_placeholders={
+                "host": self._discovered_data[CONF_HOST],
+                **description_placeholders,
+            },
         )
 
     async def async_step_reconfigure(
@@ -243,6 +311,9 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
         description_placeholders: dict[str, str] = {}
         if user_input is not None:
             data = _link_data(connection_type, user_input)
+            await self._async_set_gateway_uuid(data)
+            if self.unique_id is not None and entry.unique_id is not None:
+                self._abort_if_unique_id_mismatch(reason="wrong_gateway")
             await self._async_abort_if_configured(data)
             errors, description_placeholders = await self._async_check_port(data)
             if not errors:
@@ -251,7 +322,21 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
                     errors, description_placeholders = await self._async_validate(data)
                     if not errors:
                         await self._async_abort_if_configured(data)
-                        return self.async_update_reload_and_abort(entry, data=data)
+                        unique_id = None
+                        if connection_type == TYPE_TCP:
+                            # Keep the entry's UUID when the new host can't tell
+                            unique_id = self.unique_id or entry.unique_id
+                        if unique_id is not None:
+                            await async_remove_ignored_entry(self.hass, unique_id)
+                            # Another flow may have claimed the UUID during the awaits
+                            if any(
+                                other.unique_id == unique_id
+                                for other in self._other_entries()
+                            ):
+                                raise AbortFlow("already_configured")
+                        return self.async_update_reload_and_abort(
+                            entry, unique_id=unique_id, data=data
+                        )
                 finally:
                     # Set the entry back up on its old settings. Skip it when the
                     # update already reloads it, or something else set it up.
@@ -303,8 +388,14 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.hass.async_add_executor_job(_real_paths, paths)
 
     async def _async_abort_if_configured(self, data: Mapping[str, Any]) -> None:
-        """Abort if another entry reaches the same gateway."""
+        """Abort if another entry has the flow's UUID or reaches the same link."""
         others = self._other_entries()
+        if self.source != SOURCE_RECONFIGURE:
+            self._abort_if_unique_id_configured()
+        elif self.unique_id is not None and any(
+            entry.unique_id == self.unique_id for entry in others
+        ):
+            raise AbortFlow("already_configured")
         ports = await self._async_ports([data, *(entry.data for entry in others)])
         identity = _link_identity(data, ports)
         if any(_link_identity(entry.data, ports) == identity for entry in others):
@@ -336,6 +427,16 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
                 return {"base": "link_in_use"}, {"endpoint": data[CONF_DEVICE]}
         return {}, {}
 
+    async def _async_set_gateway_uuid(self, data: Mapping[str, Any]) -> None:
+        """Make the UUID of a TCP gateway the flow's unique ID, or clear it."""
+        uuid = None
+        if data[CONF_TYPE] == TYPE_TCP:
+            # A gateway that doesn't answer may still speak Modbus TCP, for
+            # example behind a firewall that passes only port 502. The link
+            # settings then identify it.
+            uuid = await lan_discovery.async_get_gateway_uuid(data[CONF_HOST])
+        await self.async_set_unique_id(uuid, raise_on_progress=False)
+
     async def _async_validate(
         self, data: dict[str, Any]
     ) -> tuple[dict[str, str], dict[str, str]]:
@@ -349,6 +450,8 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
             return {"base": "no_ventilation_unit"}, {"state": str(err.code)}
         except (ModbusError, HomeAssistantError) as err:
             _LOGGER.debug("Could not reach the gateway: %r", err)
+            if self.source == SOURCE_DHCP and _is_refused(err):
+                return {"base": "modbus_tcp_disabled"}, {}
             if (
                 isinstance(err, HomeAssistantError)
                 and err.translation_domain == "modbus"
@@ -363,6 +466,34 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
             _LOGGER.exception("Unexpected error while probing the gateway")
             return {"base": "unknown"}, {}
         return {}, {}
+
+
+async def async_remove_ignored_entry(hass: HomeAssistant, unique_id: str) -> None:
+    """Remove the ignored entry with ``unique_id``, if there is one."""
+    entry = hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, unique_id)
+    if entry is not None and entry.source == SOURCE_IGNORE:
+        await hass.config_entries.async_remove(entry.entry_id)
+
+
+def _is_ip_address(host: str | None) -> bool:
+    """Return whether ``host`` is an IP address."""
+    if host is None:
+        return False
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
+def _is_refused(err: BaseException) -> bool:
+    """Return whether ``err`` or one of its causes is a refused connection."""
+    cause: BaseException | None = err
+    while cause is not None:
+        if isinstance(cause, ConnectionRefusedError):
+            return True
+        cause = cause.__cause__
+    return False
 
 
 def _real_paths(paths: Iterable[str]) -> dict[str, str]:
