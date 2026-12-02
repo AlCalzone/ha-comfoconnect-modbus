@@ -68,7 +68,9 @@ rules:
   entity-translations: done
   exception-translations: done
   icon-translations: done
-  reconfiguration-flow: done
+  reconfiguration-flow:
+    status: done
+    comment: The gateway exposes no identifier over Modbus yet, so the flow can't reject a different gateway at the new address. Discovery will add a unique ID from the gateway's UUID.
   repair-issues:
     status: exempt
     comment: This integration has no user-actionable issues to repair.

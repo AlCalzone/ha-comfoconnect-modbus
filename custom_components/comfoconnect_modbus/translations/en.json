@@ -9,6 +9,7 @@
       "link_in_use": "Another entry uses {endpoint} with other link settings. Use the same baud rate and parity, or remove the other entry first.",
       "no_path_to_unit": "The gateway answered, but it has no path to a ventilation unit. Check the ComfoNet cable.",
       "no_ventilation_unit": "The gateway answered, but it does not reach a ComfoAir Q or Flex ventilation unit (connection state {state}). Check the ComfoNet cable and the unit's firmware.",
+      "tcp_link_in_use": "Another entry uses {endpoint} with other link settings. Remove the other entry first.",
       "unknown": "Unexpected error"
     },
     "step": {

@@ -209,7 +209,9 @@ def check_source(checker: Checker, path: Path) -> None:
         if name in {"_async_abort_entries_match", "_abort_if_unique_id_configured"}:
             checker.require("config.abort.already_configured", where=where)
         if name == "async_update_reload_and_abort":
-            checker.require("config.abort.reconfigure_successful", where=where)
+            # Without `reason`, a reconfigure flow aborts with reconfigure_successful
+            done_reason = _string(_keyword(node, "reason")) or "reconfigure_successful"
+            checker.require(f"config.abort.{done_reason}", where=where)
         if name == "async_abort" and (reason := _string(_keyword(node, "reason"))):
             checker.require(f"config.abort.{reason}", where=where)
         if not (translation_key := _string(_keyword(node, "translation_key"))):

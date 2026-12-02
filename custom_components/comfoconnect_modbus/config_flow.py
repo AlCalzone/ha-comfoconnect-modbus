@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 import logging
+import os
 from typing import Any, override
 
 from comfoconnect_pro_modbus import (
@@ -237,17 +238,15 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
             data = _link_data(connection_type, user_input)
             self._async_abort_entries_match(_link_identity(data))
             released = await self._async_release_link(entry, data)
-            updated = False
             try:
                 errors, description_placeholders = await self._async_validate(data)
                 if not errors:
                     self._async_abort_entries_match(_link_identity(data))
-                    updated = True
                     return self.async_update_reload_and_abort(entry, data=data)
             finally:
-                # Set the entry back up on its old settings, unless the update
-                # reloads it on the new ones
-                if released and not updated:
+                # Set the entry back up on its old settings. Skip it when the
+                # update already reloads it, or something else set it up.
+                if released and entry.state is ConfigEntryState.NOT_LOADED:
                     await self.hass.config_entries.async_setup(entry.entry_id)
         elif entry.data[CONF_TYPE] == connection_type:
             user_input = dict(entry.data)
@@ -264,21 +263,42 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_release_link(
         self, entry: ConfigEntry, data: Mapping[str, Any]
     ) -> bool:
-        """Unload the entry if it holds the endpoint with other link settings.
+        """Unload the entry if it holds the same port with other link settings.
 
         Return whether the entry was unloaded.
         """
         # The shared connection refuses other link settings for an endpoint
-        # while the entry holds it
+        # while the entry holds it. A serial port must not be opened twice.
+        # An entry waiting to retry its setup is unloaded too, so the retry
+        # can't take the port during the probe.
         current = create_modbus_params(entry.data)
         new = create_modbus_params(data)
         if (
-            entry.state is not ConfigEntryState.LOADED
-            or new.endpoint != current.endpoint
+            entry.state not in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY)
             or new == current
+            or not await self._async_same_port(current, new)
         ):
             return False
         return await self.hass.config_entries.async_unload(entry.entry_id)
+
+    async def _async_same_port(
+        self,
+        current: ModbusSerialParams | ModbusTcpParams,
+        new: ModbusSerialParams | ModbusTcpParams,
+    ) -> bool:
+        """Return whether both link settings open the same serial port."""
+        # A TCP endpoint has no line settings to differ in, so only a serial
+        # port can be held with other settings
+        if not (
+            isinstance(current, ModbusSerialParams)
+            and isinstance(new, ModbusSerialParams)
+        ):
+            return False
+        # Resolve links such as /dev/serial/by-id to the device they name
+        paths = await self.hass.async_add_executor_job(
+            _real_paths, current.device, new.device
+        )
+        return paths[0] == paths[1]
 
     async def _async_validate(
         self, data: dict[str, Any]
@@ -295,10 +315,13 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
             _LOGGER.debug("Could not reach the gateway: %r", err)
             if (
                 isinstance(err, HomeAssistantError)
+                and err.translation_domain == "modbus"
                 and err.translation_key == "device_in_use"
             ):
                 # Another config entry holds the endpoint with other link settings
-                return {"base": "link_in_use"}, {"endpoint": _endpoint(data)}
+                if data[CONF_TYPE] == TYPE_SERIAL:
+                    return {"base": "link_in_use"}, {"endpoint": data[CONF_DEVICE]}
+                return {"base": "tcp_link_in_use"}, {"endpoint": _tcp_endpoint(data)}
             return {"base": "cannot_connect"}, {}
         except Exception:
             _LOGGER.exception("Unexpected error while probing the gateway")
@@ -306,11 +329,17 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
         return {}, {}
 
 
-def _endpoint(data: Mapping[str, Any]) -> str:
-    """Return the serial port, or the host and port, as the user entered them."""
-    if data[CONF_TYPE] == TYPE_SERIAL:
-        return str(data[CONF_DEVICE])
-    return f"{data[CONF_HOST]}:{data[CONF_PORT]}"
+def _real_paths(*paths: str) -> list[str]:
+    """Return each path with its links resolved."""
+    return [os.path.realpath(path) for path in paths]
+
+
+def _tcp_endpoint(data: Mapping[str, Any]) -> str:
+    """Return the host and port as the user entered them, with IPv6 in brackets."""
+    host = data[CONF_HOST]
+    if ":" in host:
+        host = f"[{host}]"
+    return f"{host}:{data[CONF_PORT]}"
 
 
 def _suggested(user_input: Mapping[str, Any] | None) -> dict[str, Any] | None:

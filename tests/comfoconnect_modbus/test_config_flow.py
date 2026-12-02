@@ -602,28 +602,70 @@ async def test_reconfigure_probe_error(
     assert entry.data[CONF_BAUDRATE] == 9600
 
 
+@pytest.mark.parametrize(
+    ("connection_type", "user_input", "error", "endpoint"),
+    [
+        pytest.param(
+            TYPE_SERIAL, MOCK_SERIAL_INPUT, "link_in_use", "/dev/ttyUSB0", id="serial"
+        ),
+        pytest.param(
+            TYPE_TCP, MOCK_TCP_INPUT, "tcp_link_in_use", "192.168.1.100:502", id="tcp"
+        ),
+        pytest.param(
+            TYPE_TCP,
+            {**MOCK_TCP_INPUT, CONF_HOST: "fe80::1"},
+            "tcp_link_in_use",
+            "[fe80::1]:502",
+            id="ipv6",
+        ),
+    ],
+)
 async def test_user_step_link_in_use(
-    hass: HomeAssistant, mock_setup_entry: AsyncMock
+    hass: HomeAssistant,
+    mock_setup_entry: AsyncMock,
+    connection_type: str,
+    user_input: dict[str, Any],
+    error: str,
+    endpoint: str,
 ) -> None:
     """Test that the flow names the endpoint another entry holds differently."""
-    flow_id = await _start_flow(hass, TYPE_TCP)
-    error = HomeAssistantError(
+    flow_id = await _start_flow(hass, connection_type)
+    in_use = HomeAssistantError(
         translation_domain="modbus",
         translation_key="device_in_use",
         translation_placeholders={
-            "endpoint": "('tcp', '192.168.1.100', 502)",
-            "existing_params": "port 503",
-            "params": "port 502",
+            "endpoint": "('serial', '/dev/ttyUSB0')",
+            "existing_params": "baudrate 9600",
+            "params": "baudrate 19200",
         },
     )
 
     with patch(
         "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
-        return_value=_RaisingTemporaryUnit(error),
+        return_value=_RaisingTemporaryUnit(in_use),
+    ):
+        result = await hass.config_entries.flow.async_configure(flow_id, user_input)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": error}
+    # The flow names the endpoint as the user entered it
+    assert result["description_placeholders"] == {"endpoint": endpoint}
+
+
+async def test_user_step_other_device_in_use_error(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that only core's modbus helper's in-use error counts as a held link."""
+    flow_id = await _start_flow(hass, TYPE_TCP)
+    in_use = HomeAssistantError(
+        translation_domain="other", translation_key="device_in_use"
+    )
+
+    with patch(
+        "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
+        return_value=_RaisingTemporaryUnit(in_use),
     ):
         result = await hass.config_entries.flow.async_configure(flow_id, MOCK_TCP_INPUT)
 
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "link_in_use"}
-    # The flow names the endpoint as the user entered it
-    assert result["description_placeholders"] == {"endpoint": "192.168.1.100:502"}
+    # Another integration's error with the same key is a plain connection failure
+    assert result["errors"] == {"base": "cannot_connect"}
