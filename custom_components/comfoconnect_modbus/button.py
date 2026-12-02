@@ -24,7 +24,7 @@ class ComfoConnectProButtonDescription(
 RESET_ERRORS = ComfoConnectProButtonDescription(
     key="reset_errors",
     translation_key="reset_errors",
-    component="controls",
+    component="status",
     entity_category=EntityCategory.CONFIG,
 )
 

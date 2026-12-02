@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from comfoconnect_pro_modbus.model import address
 from freezegun.api import FrozenDateTimeFactory
-from modbus_connection import IllegalDataAddressError, ModbusTimeoutError
+from modbus_connection import IllegalDataAddressError
 from modbus_connection.mock import MockModbusUnit, WriteEvent
 import pytest
 from pytest_homeassistant.common import (
@@ -25,8 +25,9 @@ from . import seed, wait_for_write_refresh
 
 RESET_ERRORS = "button.comfoair_reset_errors"
 ACTIVE_ERROR = "sensor.comfoair_active_error_1"
-RESET_COIL = address(0x0001)  # Coil: reset errors, clears itself
-# Modbus function code
+# The reset coil clears itself once the unit has reset
+RESET_COIL = address(0x0001)  # Coil: reset errors
+# `WRITE_COIL` is the Modbus function code for writing one coil
 WRITE_COIL = 0x05
 
 
@@ -72,6 +73,7 @@ async def test_reset_errors(
     seed(mock_unit, input_registers={0x0002: 0})  # Alarm slot 1
 
     assert writes == [WriteEvent("coil", RESET_COIL, [True], WRITE_COIL)]
+    # The sensor shows the alarm from the last poll until the refresh
     assert hass.states.get(ACTIVE_ERROR).state == "filter_warning_flag"
     await wait_for_write_refresh(hass, freezer)
     # The refresh the press scheduled reads the cleared slot
@@ -82,29 +84,34 @@ async def test_reset_errors(
 async def test_refused_reset(
     hass: HomeAssistant, mock_unit: MockModbusUnit, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Test that a reset the gateway refuses raises and the alarm stays."""
-    mock_unit.fail_write(RESET_COIL, ModbusTimeoutError(), register_type="coil")
+    """Test that a refused reset raises and still schedules a refresh."""
+    mock_unit.fail_write(RESET_COIL, IllegalDataAddressError(), register_type="coil")
 
     with pytest.raises(
         HomeAssistantError, match="Could not write to the ComfoConnect PRO"
-    ):
+    ) as exc_info:
         await _press(hass)
+    # The alarm slot changes on the unit, so only a refresh can show it
+    seed(mock_unit, input_registers={0x0002: 0})  # Alarm slot 1
     await wait_for_write_refresh(hass, freezer)
 
-    assert hass.states.get(ACTIVE_ERROR).state == "filter_warning_flag"
+    assert exc_info.value.translation_key == "write_failed"
+    # The refresh after the refused write read the alarm slot again
+    assert hass.states.get(ACTIVE_ERROR).state == "none"
 
 
 @pytest.mark.usefixtures("init_integration")
-async def test_failed_settings_read(
+async def test_failed_status_read(
     hass: HomeAssistant, mock_unit: MockModbusUnit, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Test that the button is unavailable while the settings read fails."""
-    # The first register of the settings block
+    """Test that the button is unavailable while the alarm read fails."""
+    # Discrete input 0x0001 is the first entry of the status block
     mock_unit.fail_read(
-        address(0x0001), IllegalDataAddressError(), register_type="holding"
+        address(0x0001), IllegalDataAddressError(), register_type="discrete"
     )
     freezer.tick(timedelta(seconds=SCAN_INTERVAL))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
 
+    # The button follows the block that holds the alarms
     assert hass.states.get(RESET_ERRORS).state == STATE_UNAVAILABLE
