@@ -139,7 +139,10 @@ def check_entities(checker: Checker, module: ModuleType) -> None:
                 where=where,
             )
         options = getattr(description, "options", None)
-        if getattr(description, "device_class", None) is SensorDeviceClass.ENUM:
+        if (
+            platform == "select"
+            or getattr(description, "device_class", None) is SensorDeviceClass.ENUM
+        ):
             checker.require_group(f"{key}.state", set(options or ()), where=where)
         if preset_modes := getattr(module, "PRESET_MODES", None):
             checker.require_group(

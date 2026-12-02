@@ -66,6 +66,24 @@
         }
       }
     },
+    "select": {
+      "temperature_profile": {
+        "name": "Temperature profile",
+        "state": {
+          "cold": "Cold",
+          "normal": "Normal",
+          "warm": "Warm"
+        }
+      },
+      "temperature_profile_mode": {
+        "name": "Temperature profile mode",
+        "state": {
+          "adaptive": "Adaptive",
+          "external_setpoint": "External setpoint",
+          "fixed": "Fixed"
+        }
+      }
+    },
     "sensor": {
       "active_error": {
         "name": "Active error {number}",
