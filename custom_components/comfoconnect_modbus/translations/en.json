@@ -53,6 +53,11 @@
     }
   },
   "entity": {
+    "button": {
+      "reset_errors": {
+        "name": "Reset errors"
+      }
+    },
     "fan": {
       "ventilation": {
         "state_attributes": {

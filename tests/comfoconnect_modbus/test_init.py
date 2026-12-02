@@ -71,6 +71,7 @@ async def test_setup_adds_every_platform(
 
     # Each platform in `PLATFORMS` adds at least one entity
     assert {entry.domain for entry in entries} == {
+        Platform.BUTTON,
         Platform.FAN,
         Platform.NUMBER,
         Platform.SELECT,
