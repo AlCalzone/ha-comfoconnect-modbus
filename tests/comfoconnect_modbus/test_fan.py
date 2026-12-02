@@ -8,7 +8,7 @@ from unittest.mock import patch
 from comfoconnect_pro_modbus.controls import Controls
 from comfoconnect_pro_modbus.model import address
 from freezegun.api import FrozenDateTimeFactory
-from modbus_connection import IllegalDataValueError
+from modbus_connection import IllegalDataAddressError, IllegalDataValueError
 from modbus_connection.mock import MockModbusUnit, WriteEvent
 import pytest
 from pytest_homeassistant.common import (
@@ -31,7 +31,13 @@ from homeassistant.components.fan import (
 )
 from homeassistant.components.homeassistant import SERVICE_UPDATE_ENTITY
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, Platform
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    Platform,
+)
 from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN, HomeAssistant
 from homeassistant.exceptions import (
     HomeAssistantError,
@@ -593,3 +599,53 @@ async def test_off_while_in_standby(
     await _wait(hass, freezer, SCAN_INTERVAL)
 
     assert hass.states.get(FAN).state == state
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_standby_shows_no_speed(
+    hass: HomeAssistant, mock_unit: MockModbusUnit, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test that the fan shows 0 % in standby, even right after a speed write."""
+    await _call(hass, SERVICE_SET_PERCENTAGE, {ATTR_PERCENTAGE: 100})
+    seed(mock_unit, discrete={0x0002: True})  # Standby
+    # The poll comes within the settle window, which keeps the written speed
+    await _poll(hass)
+
+    assert hass.states.get(FAN).attributes[ATTR_PERCENTAGE] == 0
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_turn_on_in_standby(
+    hass: HomeAssistant, mock_unit: MockModbusUnit, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test that a bare turn on in standby asks to end standby at the unit."""
+    seed(mock_unit, discrete={0x0002: True})  # Standby
+    await _wait(hass, freezer, SCAN_INTERVAL)
+    writes: list[WriteEvent] = []
+    mock_unit.on_write(writes.append)
+
+    with pytest.raises(ServiceValidationError) as exc_info:
+        await _call(hass, SERVICE_TURN_ON, {})
+
+    assert exc_info.value.translation_key == "in_standby"
+    assert writes == []
+
+    await _call(hass, SERVICE_TURN_ON, {ATTR_PERCENTAGE: 33})
+
+    # A speed still gets written in standby
+    assert writes[-1] == WriteEvent("holding", PRESET, [1], WRITE_REGISTER)  # Low
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_unavailable_while_the_status_read_fails(
+    hass: HomeAssistant, mock_unit: MockModbusUnit, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test that the fan is unavailable while the status read fails."""
+    # Discrete input 0x0001 is the first entry of the status block
+    mock_unit.fail_read(
+        address(0x0001), IllegalDataAddressError(), register_type="discrete"
+    )
+    await _wait(hass, freezer, SCAN_INTERVAL)
+
+    # The fan reads standby from the status block
+    assert hass.states.get(FAN).state == STATE_UNAVAILABLE
