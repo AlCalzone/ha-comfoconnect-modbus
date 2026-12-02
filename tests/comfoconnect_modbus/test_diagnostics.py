@@ -160,3 +160,25 @@ async def test_diagnostics_with_the_link_down(
         "translation_key": "modbus_error",
         "cause": "ModbusTimeoutError",
     }
+
+
+async def test_raw_read_leaves_the_polled_values(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    init_integration: MockConfigEntry,
+    mock_unit: MockModbusUnit,
+) -> None:
+    """Test that the raw read changes neither the polled values nor an entity."""
+    seed(mock_unit, input_registers={0x0002: 0, 0x0007: 90})  # Alarm slot 1, airflow
+
+    first = await get_diagnostics_for_config_entry(hass, hass_client, init_integration)
+    second = await get_diagnostics_for_config_entry(hass, hass_client, init_integration)
+
+    # The raw read sees the new registers
+    assert first["raw"]["status"]["input"]["0x0002"] == 0
+    # Both downloads show the alarm from the last poll
+    assert first["last_poll"]["active_alarms"] == ["FILTER_WARNING_FLAG"]
+    assert second["last_poll"]["active_alarms"] == ["FILTER_WARNING_FLAG"]
+    await hass.async_block_till_done()
+    # The airflow sensor keeps the polled value until the next poll
+    assert hass.states.get("sensor.comfoair_airflow").state == "175"

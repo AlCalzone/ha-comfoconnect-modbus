@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from comfoconnect_pro_modbus import AlarmCode
+from comfoconnect_pro_modbus import AlarmCode, ComfoConnectPro
 from comfoconnect_pro_modbus.device import COMPONENTS
 from modbus_connection import ModbusError, ModbusExceptionError
 
@@ -60,9 +60,12 @@ async def async_get_config_entry_diagnostics(
 
     raw: dict[str, dict[str, dict[str, int | bool]]] = {}
     raw_errors: dict[str, dict[str, Any]] = {}
+    # Read through a device of its own on the same unit, because a raw read
+    # stores the values it reads
+    reader = ComfoConnectPro(device.modbus_unit)
     for name in COMPONENTS:
         try:
-            values = await device.async_read_raw((name,))
+            values = await reader.async_read_raw((name,))
         except ModbusError as err:
             raw_errors[name] = _error(err)
             continue
