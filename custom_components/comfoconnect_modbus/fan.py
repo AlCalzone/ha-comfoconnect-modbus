@@ -59,7 +59,8 @@ async def async_setup_entry(
     async_add_entities([ComfoConnectProFan(entry.runtime_data, VENTILATION)])
 
 
-# The unit always ventilates, so the fan has no off state. Away and boost run
+# The unit can't be turned off over Modbus. The fan shows off only while the
+# unit is in standby, which is set on the unit itself. Away and boost run
 # on top of auto mode or a manual speed. The unit returns to that mode when
 # they end.
 class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
@@ -120,14 +121,24 @@ class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
 
     @property
     @override
+    def available(self) -> bool:
+        """Return whether the last poll read the settings and the status."""
+        # `is_on` reads the standby input from the status block
+        return super().available and "status" not in self.coordinator.data.failed
+
+    @property
+    @override
     def is_on(self) -> bool:
-        """Return True, because the unit always ventilates."""
-        return True
+        """Return False while the unit is in standby."""
+        return not self.coordinator.device.status.standby
 
     @property
     @override
     def percentage(self) -> int | None:
-        """Return the speed in effect as a percentage, or None while away."""
+        """Return the speed in effect as a percentage, 0 in standby or None while away."""
+        # Home Assistant shows the percentage while the fan is off too
+        if self.coordinator.device.status.standby:
+            return 0
         if self._optimistic is not None:
             return self._optimistic[1]
         return self._reported_percentage()
@@ -181,10 +192,14 @@ class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
             await self.async_set_preset_mode(preset_mode)
         elif percentage is not None:
             await self.async_set_percentage(percentage)
+        elif self.coordinator.device.status.standby:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="in_standby"
+            )
 
     @override
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Refuse, because the unit always ventilates."""
+        """Refuse, because the unit can't be turned off over Modbus."""
         raise ServiceValidationError(
             translation_domain=DOMAIN, translation_key="cannot_turn_off"
         )

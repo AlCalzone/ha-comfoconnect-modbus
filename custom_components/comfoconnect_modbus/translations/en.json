@@ -53,6 +53,20 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "comfohood": {
+        "name": "ComfoHood"
+      },
+      "error": {
+        "name": "Error"
+      },
+      "filter_dirty": {
+        "name": "Filter"
+      },
+      "standby": {
+        "name": "Standby"
+      }
+    },
     "button": {
       "reset_errors": {
         "name": "Reset errors"
@@ -220,6 +234,9 @@
   "exceptions": {
     "cannot_turn_off": {
       "message": "The ventilation unit cannot be turned off over Modbus. Choose the away preset instead."
+    },
+    "in_standby": {
+      "message": "The ventilation unit is in standby. Standby can only be ended at the unit."
     },
     "modbus_error": {
       "message": "Lost the Modbus link to the ComfoConnect PRO"
