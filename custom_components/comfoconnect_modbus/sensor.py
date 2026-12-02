@@ -162,6 +162,11 @@ SENSOR_DESCRIPTIONS: tuple[ComfoConnectProSensorDescription, ...] = (
 )
 
 
+def co2_zone_identifier(entry_id: str, zone: int) -> tuple[str, str]:
+    """Return the device identifier of CO₂ zone ``zone``."""
+    return (DOMAIN, f"{entry_id}_co2_zone_{zone}")
+
+
 def co2_sensor(zone: int) -> ComfoConnectProSensorDescription:
     """Describe the CO₂ sensor of ``zone``."""
     return ComfoConnectProSensorDescription(
@@ -199,6 +204,11 @@ async def async_setup_entry(
     )
 
     @callback
+    def _async_removed(key: str) -> None:
+        """Add an optional sensor again once it reports after its removal."""
+        added.discard(key)
+
+    @callback
     def _async_add_optional_sensors() -> None:
         """Add an optional sensor the first time it reports a value."""
         new = [
@@ -211,7 +221,8 @@ async def async_setup_entry(
             return
         added.update(description.key for description in new)
         async_add_entities(
-            ComfoConnectProSensor(coordinator, description) for description in new
+            ComfoConnectProSensor(coordinator, description, _async_removed)
+            for description in new
         )
 
     _async_add_optional_sensors()
@@ -227,13 +238,15 @@ class ComfoConnectProSensor(ComfoConnectProEntity, SensorEntity):
         self,
         coordinator: ComfoConnectProDataUpdateCoordinator,
         entity_description: ComfoConnectProSensorDescription,
+        on_removed: Callable[[str], None] | None = None,
     ) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entity_description)
+        self._on_removed = on_removed
         if (zone := entity_description.co2_zone) is not None:
             entry = coordinator.config_entry
             self._attr_device_info = ChildDeviceInfo(
-                identifiers={(DOMAIN, f"{entry.entry_id}_co2_zone_{zone}")},
+                identifiers={co2_zone_identifier(entry.entry_id, zone)},
                 translation_key="co2_zone",
                 translation_placeholders={"number": str(zone)},
                 parent_device_id=async_get_device_id_by_identifier(
@@ -242,6 +255,12 @@ class ComfoConnectProSensor(ComfoConnectProEntity, SensorEntity):
                     config_entry_id=entry.entry_id,
                 ),
             )
+
+    @override
+    async def async_removed_from_registry(self) -> None:
+        """Tell the platform the sensor is gone, so it adds it again once it reports."""
+        if self._on_removed is not None:
+            self._on_removed(self.entity_description.key)
 
     @property
     @override

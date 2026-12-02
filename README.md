@@ -94,6 +94,8 @@ Two gateways on one RS-485 bus must use the same baud rate and parity. To change
 
 The entities belong to one device, named after the entry. Each CO₂ zone gets its own device under it.
 
+A CO₂ zone device stays when its sensor is gone. To delete it, open the device and choose **Delete** in its menu. This works only while the zone reports no CO₂ level. If the zone reports again later, its device comes back.
+
 ### Fan
 
 The fan is named after the device. Its three speeds are the unit's levels: low (33 %), medium (66 %) and high (100 %). It also has three presets, described under [Fan presets](#fan-presets).
@@ -201,7 +203,7 @@ All entities become unavailable when every group fails, when the link to the gat
 - Discovery finds only gateways on the network.
 - The manual does not say what a CO₂ zone without a sensor reports. The integration takes 0 to mean no sensor.
 - The manual gives no range for the external setpoint. The integration allows 0 to 40 °C.
-- A CO₂ zone device stays after its sensor is gone.
+- A CO₂ zone device stays after its sensor is gone, until you delete it. The unit gives no sign that a zone is gone. A zone also reads 0 while its sensor drops out for a moment.
 
 ## Troubleshooting
 
