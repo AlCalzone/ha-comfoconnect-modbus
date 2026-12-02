@@ -69,6 +69,7 @@ async def test_setup_adds_every_platform(
         entity_registry, init_integration.entry_id
     )
 
+    # Each platform in `PLATFORMS` adds at least one entity
     assert {entry.domain for entry in entries} == {
         Platform.FAN,
         Platform.NUMBER,

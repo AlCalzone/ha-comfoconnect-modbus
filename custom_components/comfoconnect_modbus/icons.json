@@ -40,7 +40,10 @@
     },
     "switch": {
       "comfocool": {
-        "default": "mdi:snowflake"
+        "default": "mdi:snowflake",
+        "state": {
+          "off": "mdi:snowflake-off"
+        }
       }
     }
   }

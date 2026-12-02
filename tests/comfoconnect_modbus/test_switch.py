@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from comfoconnect_pro_modbus.model import address
 from freezegun.api import FrozenDateTimeFactory
-from modbus_connection import IllegalDataAddressError, ModbusTimeoutError
+from modbus_connection import IllegalDataAddressError, IllegalDataValueError
 from modbus_connection.mock import MockModbusUnit, WriteEvent
 import pytest
 from pytest_homeassistant.common import (
@@ -46,6 +46,13 @@ def platforms() -> list[Platform]:
 @pytest.fixture(autouse=True)
 def freeze_before_setup(freezer: FrozenDateTimeFactory) -> None:
     """Freeze the clock so the first poll comes `SCAN_INTERVAL` after setup."""
+
+
+async def _poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    """Run the next regular poll."""
+    freezer.tick(timedelta(seconds=SCAN_INTERVAL))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
 
 
 async def _switch(hass: HomeAssistant, service: str) -> None:
@@ -122,10 +129,9 @@ async def test_failed_settings_read(
     mock_unit.fail_read(
         address(0x0001), IllegalDataAddressError(), register_type="holding"
     )
-    freezer.tick(timedelta(seconds=SCAN_INTERVAL))
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await _poll(hass, freezer)
 
+    # The ComfoCool switch belongs to the settings block
     assert hass.states.get(COMFOCOOL).state == STATE_UNAVAILABLE
 
 
@@ -134,12 +140,30 @@ async def test_refused_write(
     hass: HomeAssistant, mock_unit: MockModbusUnit, freezer: FrozenDateTimeFactory
 ) -> None:
     """Test that a write the gateway refuses raises and the state stays."""
-    mock_unit.fail_write(COMFOCOOL_COIL, ModbusTimeoutError(), register_type="coil")
+    mock_unit.fail_write(COMFOCOOL_COIL, IllegalDataValueError(), register_type="coil")
 
     with pytest.raises(
         HomeAssistantError, match="Could not write to the ComfoConnect PRO"
     ):
         await _switch(hass, SERVICE_TURN_OFF)
     await wait_for_write_refresh(hass, freezer)
+
+    # The refresh after the refused write reads the coil unchanged
+    assert hass.states.get(COMFOCOOL).state == STATE_ON
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default", "init_integration")
+async def test_unavailable_while_comfocool_is_missing(
+    hass: HomeAssistant, mock_unit: MockModbusUnit, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test that the switch is unavailable while the ComfoCool is not detected."""
+    # Alarm slot 2: ComfoCool was present and is no longer detected
+    seed(mock_unit, input_registers={0x0003: 75})
+    await _poll(hass, freezer)
+
+    assert hass.states.get(COMFOCOOL).state == STATE_UNAVAILABLE
+
+    seed(mock_unit, input_registers={0x0003: 0})  # Alarm slot 2: empty
+    await _poll(hass, freezer)
 
     assert hass.states.get(COMFOCOOL).state == STATE_ON

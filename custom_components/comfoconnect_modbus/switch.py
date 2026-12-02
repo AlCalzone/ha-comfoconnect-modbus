@@ -4,9 +4,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, override
 
-from comfoconnect_pro_modbus import Controls
+from comfoconnect_pro_modbus import AlarmCode, Controls
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -25,17 +26,22 @@ class ComfoConnectProSwitchDescription(
     component: str = "controls"
     value_fn: Callable[[Controls], bool | None]
     write_fn: Callable[[Controls, bool], Awaitable[None]]
+    # `missing_alarm` is the alarm the unit raises once the hardware behind the
+    # switch is no longer detected
+    missing_alarm: AlarmCode | None = None
 
 
 SWITCH_DESCRIPTIONS: tuple[ComfoConnectProSwitchDescription, ...] = (
     ComfoConnectProSwitchDescription(
         key="comfocool",
         translation_key="comfocool",
-        # Disable by default because the coil reads on without a ComfoCool
-        # fitted, and the gateway does not tell whether one is
+        entity_category=EntityCategory.CONFIG,
+        # Disable by default because the coil reads on without a ComfoCool fitted.
+        # The gateway can't tell whether one is fitted.
         entity_registry_enabled_default=False,
         value_fn=lambda controls: controls.comfocool,
         write_fn=lambda controls, on: controls.async_write_comfocool(on),
+        missing_alarm=AlarmCode.PRESENT_CCOOL_ERR,
     ),
 )
 
@@ -56,6 +62,16 @@ class ComfoConnectProSwitch(ComfoConnectProEntity, SwitchEntity):
     """Defines a ComfoConnect PRO switch."""
 
     entity_description: ComfoConnectProSwitchDescription
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Return False while the unit reports the hardware as no longer detected."""
+        return (
+            super().available
+            and self.entity_description.missing_alarm
+            not in self.coordinator.device.status.active_alarms
+        )
 
     @property
     @override
