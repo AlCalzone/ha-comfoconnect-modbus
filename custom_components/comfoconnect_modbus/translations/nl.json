@@ -3,6 +3,7 @@
     "abort": {
       "already_configured": "Apparaat is al geconfigureerd",
       "cannot_connect": "Kan geen verbinding maken",
+      "gateway_changed": "Een andere ComfoConnect PRO heeft dit adres overgenomen sinds het werd gevonden. Home Assistant biedt die gateway opnieuw aan zodra deze wordt gevonden.",
       "reconfigure_successful": "Herconfiguratie was succesvol",
       "wrong_gateway": "Deze host is een andere ComfoConnect PRO. Voer het adres in van de gateway waarvoor deze vermelding is ingesteld, of voeg de andere gateway toe als nieuwe vermelding."
     },
