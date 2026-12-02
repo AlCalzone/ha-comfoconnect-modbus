@@ -46,10 +46,10 @@ scripts/lint
 It formats and fixes the code with ruff, then runs:
 
 - `mypy custom_components scripts` in strict mode;
-- `scripts/check_translations.py`, which checks that `translations/en.json` has a string for every translation key the code uses, and no others;
+- `scripts/check_translations.py`, which checks that `translations/en.json` has a string for every translation key the code uses, and no others. It also checks that `de.json` and `nl.json` have exactly the keys of `en.json`, with the same placeholders;
 - `scripts/check_quality_scale.py`, which checks `quality_scale.yaml` against the rules of Home Assistant's quality scale.
 
-There is no `strings.json`. Edit `translations/en.json` directly and write every string in full, because custom integrations can't use `[%key:...%]` references.
+There is no `strings.json`. Edit `translations/en.json` directly and write every string in full, because custom integrations can't use `[%key:...%]` references. When you add, rename or remove a string, do the same in `de.json` and `nl.json`.
 
 ## Run Home Assistant
 

@@ -1,0 +1,314 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Gerät ist bereits konfiguriert",
+      "cannot_connect": "Verbindung fehlgeschlagen",
+      "reconfigure_successful": "Die Neukonfiguration war erfolgreich",
+      "wrong_gateway": "Dieser Host ist ein anderes ComfoConnect PRO. Gib die Adresse des Gateways ein, für das dieser Eintrag eingerichtet wurde, oder füge das andere Gateway als neuen Eintrag hinzu."
+    },
+    "error": {
+      "cannot_connect": "Verbindung fehlgeschlagen",
+      "link_in_use": "Ein anderer Eintrag nutzt {endpoint} mit anderen Verbindungseinstellungen. Verwende dieselbe Baudrate und Parität oder entferne zuerst den anderen Eintrag.",
+      "modbus_tcp_disabled": "Das Gateway hat die Verbindung auf dem Modbus-TCP-Port abgelehnt. Wähle auf der Seite „Protocols and services“ des Gateways Modbus TCP aus und sende das Formular dann erneut ab.",
+      "no_path_to_unit": "Das Gateway hat geantwortet, hat aber keine Verbindung zu einem Lüftungsgerät. Prüfe das ComfoNet-Kabel.",
+      "no_ventilation_unit": "Das Gateway hat geantwortet, erreicht aber kein Lüftungsgerät ComfoAir Q oder Flex (Verbindungsstatus {state}). Prüfe das ComfoNet-Kabel und die Firmware des Lüftungsgeräts.",
+      "tcp_link_in_use": "Ein anderer Eintrag nutzt {endpoint} mit anderen Verbindungseinstellungen. Entferne zuerst den anderen Eintrag.",
+      "unknown": "Unerwarteter Fehler"
+    },
+    "flow_title": "ComfoConnect PRO ({host})",
+    "step": {
+      "discovery_confirm": {
+        "description": "Das ComfoConnect PRO unter {host} einrichten? Home Assistant verbindet sich über Modbus TCP auf Port 502 mit der Unit-ID 1. Wenn das Gateway andere Einstellungen nutzt, ändere sie später mit „Neu konfigurieren“."
+      },
+      "reconfigure": {
+        "description": "Wähle, wie Home Assistant dieses Gateway jetzt erreicht.",
+        "menu_options": {
+          "reconfigure_serial": "Serielle Schnittstelle (Modbus RTU)",
+          "reconfigure_tcp": "Netzwerk (Modbus TCP)"
+        }
+      },
+      "reconfigure_serial": {
+        "data": {
+          "baudrate": "Baudrate",
+          "device": "Serielle Schnittstelle",
+          "parity": "Parität",
+          "unit_id": "Modbus-Unit-ID"
+        },
+        "data_description": {
+          "baudrate": "Die Baudrate, die auf der Seite „Protocols and services“ des Gateways eingestellt ist.",
+          "device": "Die serielle Schnittstelle, die mit den RS-485-Klemmen A und B des Gateways verbunden ist. Schnittstellen, die ein serieller Proxy wie ein ESPHome-Gerät über das Netzwerk freigibt, stehen neben den lokalen in der Liste.",
+          "parity": "Die Parität, die auf dem Gateway eingestellt ist. Standard ist gerade. Ohne Parität nutzt das Gateway 2 Stoppbits.",
+          "unit_id": "Die Modbus-Unit-ID, die auf der Seite „Protocols and services“ des Gateways eingestellt ist. Standard ist 1."
+        },
+        "description": "Dieses Gateway über RS-485 (Modbus RTU) erreichen. Wähle zuerst auf der Seite „Protocols and services“ des Gateways Modbus RTU aus."
+      },
+      "reconfigure_tcp": {
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "unit_id": "Modbus-Unit-ID"
+        },
+        "data_description": {
+          "host": "Der Hostname oder die IP-Adresse des ComfoConnect PRO, wie auf seiner Seite „Network“ angezeigt.",
+          "port": "Der Modbus-TCP-Port für die Verbindung. Das Gateway nutzt 502.",
+          "unit_id": "Die Modbus-Unit-ID, die auf der Seite „Protocols and services“ des Gateways eingestellt ist. Standard ist 1."
+        },
+        "description": "Dieses Gateway über das Netzwerk (Modbus TCP) erreichen. Wähle zuerst auf der Seite „Protocols and services“ des Gateways Modbus TCP aus."
+      },
+      "serial": {
+        "data": {
+          "baudrate": "Baudrate",
+          "device": "Serielle Schnittstelle",
+          "parity": "Parität",
+          "unit_id": "Modbus-Unit-ID"
+        },
+        "data_description": {
+          "baudrate": "Die Baudrate, die auf der Seite „Protocols and services“ des Gateways eingestellt ist.",
+          "device": "Die serielle Schnittstelle, die mit den RS-485-Klemmen A und B des Gateways verbunden ist. Schnittstellen, die ein serieller Proxy wie ein ESPHome-Gerät über das Netzwerk freigibt, stehen neben den lokalen in der Liste.",
+          "parity": "Die Parität, die auf dem Gateway eingestellt ist. Standard ist gerade. Ohne Parität nutzt das Gateway 2 Stoppbits.",
+          "unit_id": "Die Modbus-Unit-ID, die auf der Seite „Protocols and services“ des Gateways eingestellt ist. Standard ist 1."
+        },
+        "description": "Ein ComfoConnect PRO einrichten, das über RS-485 an einer seriellen Schnittstelle hängt. Wähle zuerst auf der Seite „Protocols and services“ des Gateways Modbus RTU aus."
+      },
+      "tcp": {
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "unit_id": "Modbus-Unit-ID"
+        },
+        "data_description": {
+          "host": "Der Hostname oder die IP-Adresse des ComfoConnect PRO, wie auf seiner Seite „Network“ angezeigt.",
+          "port": "Der Modbus-TCP-Port für die Verbindung. Das Gateway nutzt 502.",
+          "unit_id": "Die Modbus-Unit-ID, die auf der Seite „Protocols and services“ des Gateways eingestellt ist. Standard ist 1."
+        },
+        "description": "Ein ComfoConnect PRO in deinem Netzwerk einrichten. Wähle zuerst auf der Seite „Protocols and services“ des Gateways Modbus TCP aus."
+      },
+      "user": {
+        "description": "Das ComfoConnect PRO spricht Modbus über das Netzwerk oder über seine RS-485-Klemmen. Wähle das aus, was auf der Seite „Protocols and services“ des Gateways eingestellt ist.",
+        "menu_options": {
+          "serial": "Serielle Schnittstelle (Modbus RTU)",
+          "tcp": "Netzwerk (Modbus TCP)"
+        }
+      }
+    }
+  },
+  "device": {
+    "co2_zone": {
+      "name": "CO₂-Zone {number}"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "comfohood": {
+        "name": "ComfoHood"
+      },
+      "error": {
+        "name": "Fehler"
+      },
+      "filter_dirty": {
+        "name": "Filter"
+      },
+      "standby": {
+        "name": "Standby"
+      }
+    },
+    "button": {
+      "reset_errors": {
+        "name": "Fehler zurücksetzen"
+      }
+    },
+    "fan": {
+      "ventilation": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "Auto",
+              "away": "Abwesend",
+              "boost": "Boost"
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "boost_duration": {
+        "name": "Boost-Dauer"
+      },
+      "external_setpoint": {
+        "name": "Externer Sollwert"
+      }
+    },
+    "select": {
+      "temperature_profile": {
+        "name": "Temperaturprofil",
+        "state": {
+          "cold": "Kühl",
+          "normal": "Normal",
+          "warm": "Warm"
+        }
+      },
+      "temperature_profile_mode": {
+        "name": "Temperaturprofil-Modus",
+        "state": {
+          "adaptive": "Adaptiv",
+          "external_setpoint": "Externer Sollwert",
+          "fixed": "Fest"
+        }
+      }
+    },
+    "sensor": {
+      "active_error": {
+        "name": "Aktiver Fehler {number}",
+        "state": {
+          "analysis_busy_warning": "Eine Fehleranalyse läuft",
+          "cc_comp_err": "Der Kompressor des ComfoCool meldet einen Fehler",
+          "cc_overheat_err": "Der ComfoCool ist überhitzt",
+          "cc_t_10_err": "Die Raumtemperatur am ComfoCool liegt außerhalb des Bereichs",
+          "cc_t_13_err": "Die Kompressortemperatur des ComfoCool liegt außerhalb des Bereichs",
+          "cc_t_23_err": "Die Zulufttemperatur am ComfoCool liegt außerhalb des Bereichs",
+          "co2_sens_count_err": "Ein Regler erkennt weniger CO₂-Sensoren als zuvor",
+          "co2_sens_general_err": "Ein CO₂-Sensor meldet einen allgemeinen Fehler",
+          "co2_sens_too_many_err": "Eine Zone hat mehr als 8 CO₂-Sensoren",
+          "comfonet_err": "Der ComfoNet-Bus meldet einen Fehler",
+          "config_err": "Die Konfiguration ist ungültig",
+          "f_12_s_err": "Die Drehzahl von Ventilator F12 hat zu oft ihre Grenze überschritten",
+          "f_12_s_set_err": "Ventilator F12 hat zu oft seine Solldrehzahl verfehlt",
+          "f_22_s_err": "Die Drehzahl von Ventilator F22 hat zu oft ihre Grenze überschritten",
+          "f_22_s_set_err": "Ventilator F22 hat zu oft seine Solldrehzahl verfehlt",
+          "filter_alarm_flag": "Die Filter müssen jetzt gewechselt werden",
+          "filter_ext_err": "Der externe Filtereingang ist aktiv",
+          "filter_warning_flag": "Die Filter sind bald verbraucht und sollten bestellt werden",
+          "h_21_comm_err": "Das Vorheizregister kommuniziert nicht zuverlässig",
+          "h_21_p_err": "Das Vorheizregister liefert nicht die angeforderte Leistung",
+          "h_21_p_ratio_err": "Das Vorheizregister liefert nicht das angeforderte Leistungsverhältnis",
+          "h_21_qm_min_err": "Der Luftvolumenstrom ist zu niedrig für das Vorheizregister",
+          "h_21_release_err": "Die Seite des Vorheizregisters passt nicht zur Ausrichtung des Lüftungsgeräts",
+          "hru_front_open_err": "Die Fronttür ist offen",
+          "hru_init_err": "Das Lüftungsgerät wurde nicht initialisiert",
+          "hru_t_fire_err": "Zwei oder mehr Temperatursensoren liegen außerhalb des Bereichs",
+          "io_hood_duty_err": "Die Dunstabzugshaube ist eingeschaltet",
+          "none": "Keiner",
+          "p_12_err": "Drucksensor P12 hat zu oft seine Grenze überschritten",
+          "p_22_err": "Drucksensor P22 hat zu oft seine Grenze überschritten",
+          "phi_11_err": "Feuchtesensor φ11 hat zu oft seine Grenze überschritten",
+          "phi_12_err": "Feuchtesensor φ12 hat zu oft seine Grenze überschritten",
+          "phi_20_err": "Feuchtesensor φ20 hat zu oft seine Grenze überschritten",
+          "phi_21_err": "Feuchtesensor φ21 hat zu oft seine Grenze überschritten",
+          "phi_22_err": "Feuchtesensor φ22 hat zu oft seine Grenze überschritten",
+          "present_ccool_err": "Der ComfoCool war vorhanden und wird nicht mehr erkannt",
+          "present_g_err": "Der ComfoFond war vorhanden und wird nicht mehr erkannt",
+          "present_h_21_err": "Das Vorheizregister war vorhanden und wird nicht mehr erkannt",
+          "present_h_23_err": "Das Nachheizregister war vorhanden und wird nicht mehr erkannt",
+          "present_hood_err": "Die Dunstabzugshaube war vorhanden und wird nicht mehr erkannt",
+          "present_io_err": "Die Optionsbox war vorhanden und wird nicht mehr erkannt",
+          "present_rf_err": "Die Funk-Hardware war vorhanden und wird nicht mehr erkannt",
+          "ptot_12_s_err": "Der statische Druck an Sensor P12 hat zu oft seine Grenze überschritten",
+          "ptot_22_s_err": "Der statische Druck an Sensor P22 hat zu oft seine Grenze überschritten",
+          "qm_12_set_err": "Ventilator F12 hat zu oft seinen Soll-Massenstrom verfehlt",
+          "qm_22_set_err": "Ventilator F22 hat zu oft seinen Soll-Massenstrom verfehlt",
+          "qm_constraint_min_err": "Ein Statusflag, das Handbuch beschreibt es nicht weiter",
+          "standby_err": "Standby ist aktiv",
+          "t_11_err": "Temperatursensor T11 hat zu oft seine Grenze überschritten",
+          "t_11_limit_err": "Temperatursensor T11 überschreitet seine Grenze",
+          "t_12_err": "Temperatursensor T12 hat zu oft seine Grenze überschritten",
+          "t_12_limit_err": "Temperatursensor T12 überschreitet seine Grenze",
+          "t_20_err": "Temperatursensor T20 hat zu oft seine Grenze überschritten",
+          "t_20_limit_err": "Temperatursensor T20 überschreitet seine Grenze",
+          "t_21_err": "Temperatursensor T21 hat zu oft seine Grenze überschritten",
+          "t_21_limit_err": "Temperatursensor T21 überschreitet seine Grenze",
+          "t_21_set_err": "Die Außenluft nach dem Vorheizregister hat zu oft ihre Solltemperatur verfehlt",
+          "t_22_err": "Temperatursensor T22 hat zu oft seine Grenze überschritten",
+          "t_22_frost_err": "Die Zulufttemperatur an Sensor T22 war zu oft zu niedrig",
+          "t_22_limit_err": "Temperatursensor T22 überschreitet seine Grenze",
+          "t_22_manual_err": "Der Bypass wird manuell gesteuert",
+          "t_22_set_err": "Die Zuluft hat zu oft ihre Solltemperatur verfehlt",
+          "t_hood_err": "Die Temperatur der Dunstabzugshaube ist zu hoch",
+          "t_hru_err": "Die Temperatur ist zu hoch für das Lüftungsgerät",
+          "unbalance_err": "Das Ungleichgewicht der Luftmengen lag zu oft außerhalb der Toleranz"
+        }
+      },
+      "airflow": {
+        "name": "Luftvolumenstrom"
+      },
+      "boost_remaining": {
+        "name": "Boost-Restzeit"
+      },
+      "comfort_temperature": {
+        "name": "Komforttemperatur"
+      },
+      "exhaust_humidity": {
+        "name": "Fortluftfeuchte"
+      },
+      "exhaust_temperature": {
+        "name": "Fortlufttemperatur"
+      },
+      "extract_humidity": {
+        "name": "Abluftfeuchte"
+      },
+      "extract_temperature": {
+        "name": "Ablufttemperatur"
+      },
+      "filter_days_remaining": {
+        "name": "Filter-Resttage"
+      },
+      "outdoor_humidity": {
+        "name": "Außenluftfeuchte"
+      },
+      "outdoor_temperature": {
+        "name": "Außenlufttemperatur"
+      },
+      "room_humidity": {
+        "name": "Raumfeuchte"
+      },
+      "room_temperature": {
+        "name": "Raumtemperatur"
+      },
+      "supply_humidity": {
+        "name": "Zuluftfeuchte"
+      },
+      "supply_temperature": {
+        "name": "Zulufttemperatur"
+      }
+    },
+    "switch": {
+      "comfocool": {
+        "name": "ComfoCool"
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_turn_off": {
+      "message": "Das Lüftungsgerät kann über Modbus nicht ausgeschaltet werden. Wähle stattdessen die Voreinstellung Abwesend."
+    },
+    "in_standby": {
+      "message": "Das Lüftungsgerät ist im Standby. Standby kann nur am Lüftungsgerät beendet werden."
+    },
+    "modbus_error": {
+      "message": "Die Modbus-Verbindung zum ComfoConnect PRO ist abgebrochen"
+    },
+    "no_component_answered": {
+      "message": "Das ComfoConnect PRO hat jeden Lesezugriff abgelehnt"
+    },
+    "no_path_to_unit": {
+      "message": "Das ComfoConnect PRO hat keine Verbindung zum Lüftungsgerät"
+    },
+    "no_ventilation_unit": {
+      "message": "Das ComfoConnect PRO erreicht kein unterstütztes Lüftungsgerät (Verbindungsstatus {state})"
+    },
+    "not_a_number": {
+      "message": "Der Wert muss eine endliche Zahl sein"
+    },
+    "write_failed": {
+      "message": "Schreiben auf das ComfoConnect PRO fehlgeschlagen"
+    }
+  },
+  "selector": {
+    "parity": {
+      "options": {
+        "even": "Gerade",
+        "none": "Keine",
+        "odd": "Ungerade"
+      }
+    }
+  }
+}

@@ -2,8 +2,9 @@
 
 hassfest checks the structure of en.json. This script checks its content
 against the code, in both directions: every key the code uses has a string,
-and every string belongs to a key the code uses. Run it from the repository
-root with Home Assistant installed:
+and every string belongs to a key the code uses. It also checks that every
+other translation has exactly the keys of en.json, with the same placeholders
+in each string. Run it from the repository root with Home Assistant installed:
 
     python scripts/check_translations.py
 """
@@ -29,7 +30,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DOMAIN = "comfoconnect_modbus"
 PACKAGE = f"custom_components.{DOMAIN}"
 INTEGRATION = ROOT / "custom_components" / DOMAIN
-EN_JSON = INTEGRATION / "translations" / "en.json"
+TRANSLATIONS = INTEGRATION / "translations"
+EN_JSON = TRANSLATIONS / "en.json"
 
 # The scanned categories. A key under one of them that the code does not use
 # is reported as unused.
@@ -87,7 +89,7 @@ class Checker:
 
     def report_unused(self) -> None:
         """Report every string under the checked categories that is not used."""
-        for key in _leaf_keys(self.strings):
+        for key in _strings(self.strings):
             if not key.startswith(CHECKED_CATEGORIES):
                 continue
             if not any(key == used or key.startswith(f"{used}.") for used in self.used):
@@ -98,13 +100,51 @@ def _placeholders(text: str) -> set[str]:
     return {name for _, name, _, _ in string.Formatter().parse(text) if name}
 
 
-def _leaf_keys(node: dict[str, Any], prefix: str = "") -> Iterator[str]:
+def _strings(node: dict[str, Any], prefix: str = "") -> dict[str, Any]:
+    """Map each dotted leaf key of ``node`` to its value."""
+    leaves: dict[str, Any] = {}
     for name, value in node.items():
         key = f"{prefix}{name}"
         if isinstance(value, dict):
-            yield from _leaf_keys(value, f"{key}.")
+            leaves.update(_strings(value, f"{key}."))
         else:
-            yield key
+            leaves[key] = value
+    return leaves
+
+
+def check_other_languages(english: dict[str, Any]) -> list[str]:
+    """Check that each other translation matches the keys and placeholders of en.json."""
+    errors: list[str] = []
+    expected = _strings(english)
+    for path in sorted(TRANSLATIONS.glob("*.json")):
+        if path == EN_JSON:
+            continue
+        where = path.name
+        try:
+            found = _strings(json.loads(path.read_text(encoding="utf-8")))
+        except json.JSONDecodeError as err:
+            errors.append(f"{where}: invalid JSON: {err}")
+            continue
+        errors.extend(
+            f"{where}: no string for {key}"
+            for key in sorted(expected.keys() - found.keys())
+        )
+        errors.extend(
+            f"{where}: {key} is not in en.json"
+            for key in sorted(found.keys() - expected.keys())
+        )
+        for key in sorted(expected.keys() & found.keys()):
+            value = found[key]
+            if not isinstance(value, str) or not value:
+                errors.append(f"{where}: {key} must be a non-empty string")
+            elif (placeholders := _placeholders(value)) != (
+                wanted := _placeholders(expected[key])
+            ):
+                errors.append(
+                    f"{where}: {key} has placeholders {sorted(placeholders)},"
+                    f" en.json has {sorted(wanted)}"
+                )
+    return errors
 
 
 def _modules() -> Iterator[ModuleType]:
@@ -312,11 +352,14 @@ def main() -> int:
     for path in sorted(INTEGRATION.glob("*.py")):
         check_source(checker, path)
     checker.report_unused()
+    checker.errors += check_other_languages(checker.strings)
     for error in checker.errors:
         print(error)
     if checker.errors:
         return 1
     print(f"en.json matches the code: {len(checker.used)} keys used")
+    others = sorted(p.name for p in TRANSLATIONS.glob("*.json") if p != EN_JSON)
+    print(f"{', '.join(others) or 'No other translations'} match en.json")
     return 0
 
 
