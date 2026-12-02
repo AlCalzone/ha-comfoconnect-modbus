@@ -1,8 +1,10 @@
 """Tests for the Zehnder ComfoConnect PRO integration setup."""
 
-from collections.abc import Generator
+from collections.abc import AsyncIterator, Awaitable, Callable, Generator
+from contextlib import asynccontextmanager
 from datetime import timedelta
-from unittest.mock import MagicMock, patch
+from typing import Any
+from unittest.mock import MagicMock, _patch, patch
 
 from comfoconnect_pro_modbus.model import address
 from freezegun.api import FrozenDateTimeFactory
@@ -13,24 +15,41 @@ from modbus_connection import (
     ModbusConnectionError,
     ModbusSerialParams,
     ModbusTcpParams,
+    ModbusUnit,
 )
 from modbus_connection.mock import MockModbusConnection, MockModbusUnit
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from syrupy.assertion import SnapshotAssertion
 
+from custom_components.comfoconnect_modbus.config_flow import (
+    STEP_RECONFIGURE_SERIAL,
+    STEP_RECONFIGURE_TCP,
+)
 from custom_components.comfoconnect_modbus.const import (
+    CONF_BAUDRATE,
     CONF_UNIT_ID,
     DOMAIN,
     SCAN_INTERVAL,
+    TYPE_SERIAL,
 )
-from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import STATE_UNAVAILABLE, Platform
+from homeassistant.components.modbus import async_get_temporary_unit
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState, ConfigFlowResult
+from homeassistant.const import CONF_DEVICE, CONF_HOST, STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from . import INPUT, MOCK_SERIAL_ENTRY_DATA, seed, seed_gateway
+from . import (
+    INPUT,
+    MOCK_ENTRY_DATA,
+    MOCK_SERIAL_ENTRY_DATA,
+    MOCK_SERIAL_INPUT,
+    MOCK_TCP_INPUT,
+    seed,
+    seed_gateway,
+)
 
 _SCAN = timedelta(seconds=SCAN_INTERVAL)
 AIRFLOW = "sensor.comfoair_airflow"
@@ -299,21 +318,24 @@ async def test_gateway_refusing_every_read_reports_no_path(
     assert "The ComfoConnect PRO has no path to the ventilation unit" in caplog.text
 
 
-@pytest.fixture
-def bus() -> MockModbusConnection:
-    """One RS-485 bus with gateways on unit IDs 1 and 2."""
+def _bus(_params: ModbusSerialParams | ModbusTcpParams) -> MockModbusConnection:
+    """Return a new RS-485 bus with gateways on unit IDs 1 to 3."""
     connection = MockModbusConnection()
     seed_gateway(connection.for_unit(1))
     seed_gateway(connection.for_unit(2))
+    seed_gateway(connection.for_unit(3))
+    # The gateway on unit ID 3 does not reach a ventilation unit
+    seed(connection.for_unit(3), input_registers={0x0001: 50})  # Connection state
     return connection
 
 
 @pytest.fixture
-def connection_class(bus: MockModbusConnection) -> Generator[MagicMock]:
-    """Patch `ModbusConnection` in core's modbus helper to return ``bus``."""
+def connection_class() -> Generator[MagicMock]:
+    """Patch `ModbusConnection` in core's modbus helper to open a new bus."""
+    # Each call returns a new bus, because a closed mock connection stays closed
     with patch(
         "homeassistant.components.modbus.connection.ModbusConnection",
-        return_value=bus,
+        side_effect=_bus,
     ) as connection_class:
         yield connection_class
 
@@ -334,3 +356,368 @@ async def test_two_gateways_share_one_serial_connection(
     assert first.state is ConfigEntryState.LOADED
     assert second.state is ConfigEntryState.LOADED
     connection_class.assert_called_once()
+
+
+async def _set_up(hass: HomeAssistant, *datas: dict[str, Any]) -> list[MockConfigEntry]:
+    """Set up an entry for each of ``datas``."""
+    entries = [MockConfigEntry(domain=DOMAIN, data=data) for data in datas]
+    for entry in entries:
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return entries
+
+
+async def _reconfigure_serial(
+    hass: HomeAssistant, entry: MockConfigEntry, user_input: dict[str, Any]
+) -> ConfigFlowResult:
+    """Reconfigure ``entry`` onto the serial link settings in ``user_input``."""
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": STEP_RECONFIGURE_SERIAL}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return result
+
+
+async def test_relink_onto_new_line_settings(
+    hass: HomeAssistant, connection_class: MagicMock
+) -> None:
+    """Test that new line settings replace the ones the entry held."""
+    (entry,) = await _set_up(hass, MOCK_SERIAL_ENTRY_DATA)
+
+    result = await _reconfigure_serial(
+        hass, entry, {**MOCK_SERIAL_INPUT, CONF_BAUDRATE: "9600"}
+    )
+
+    # The probe succeeds only because the entry released its hold on the old
+    # settings, which the shared connection would refuse to mix
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_BAUDRATE] == 9600
+    assert entry.state is ConfigEntryState.LOADED
+    assert connection_class.call_args.args[0].baudrate == 9600
+    # The first setup, the probe and the reload each open the port once
+    assert connection_class.call_count == 3
+
+
+async def test_relink_refused_while_another_entry_holds_the_port(
+    hass: HomeAssistant, connection_class: MagicMock
+) -> None:
+    """Test that new line settings fail while another entry holds the port."""
+    first, second = await _set_up(
+        hass, MOCK_SERIAL_ENTRY_DATA, {**MOCK_SERIAL_ENTRY_DATA, CONF_UNIT_ID: 2}
+    )
+
+    result = await _reconfigure_serial(
+        hass, first, {**MOCK_SERIAL_INPUT, CONF_BAUDRATE: "9600"}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "link_in_use"}
+    assert result["description_placeholders"] == {"endpoint": "/dev/ttyUSB0"}
+    # The entry is set back up on its old settings
+    assert first.data == MOCK_SERIAL_ENTRY_DATA
+    assert first.state is ConfigEntryState.LOADED
+    assert second.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.parametrize(
+    ("user_input", "connections"),
+    [
+        # Unit IDs share one link, so the entry keeps its connection
+        pytest.param({**MOCK_SERIAL_INPUT, CONF_UNIT_ID: 3}, 1, id="same_link"),
+        # The probe opens its own connection to the other port
+        pytest.param(
+            {**MOCK_SERIAL_INPUT, CONF_DEVICE: "/dev/ttyUSB1", CONF_UNIT_ID: 3},
+            2,
+            id="other_port",
+        ),
+        # The entry releases the port for the probe, then gets set back up
+        pytest.param(
+            {**MOCK_SERIAL_INPUT, CONF_BAUDRATE: "9600", CONF_UNIT_ID: 3},
+            3,
+            id="new_line_settings",
+        ),
+    ],
+)
+async def test_failed_relink_keeps_the_entry(
+    hass: HomeAssistant,
+    connection_class: MagicMock,
+    user_input: dict[str, Any],
+    connections: int,
+) -> None:
+    """Test that a failed probe leaves the entry loaded on its old settings."""
+    (entry,) = await _set_up(hass, MOCK_SERIAL_ENTRY_DATA)
+
+    result = await _reconfigure_serial(hass, entry, user_input)
+
+    assert result["errors"] == {"base": "no_ventilation_unit"}
+    assert entry.data == MOCK_SERIAL_ENTRY_DATA
+    assert entry.state is ConfigEntryState.LOADED
+    # The entry is unloaded only when it holds the port with other line settings
+    assert connection_class.call_count == connections
+
+
+def _patch_probe(
+    hook: Callable[[], Awaitable[None]],
+) -> _patch[MagicMock]:
+    """Patch the config flow's probe to run ``hook`` before it connects."""
+    probe = async_get_temporary_unit
+
+    @asynccontextmanager
+    async def _probe(
+        hass: HomeAssistant,
+        params: ModbusSerialParams | ModbusTcpParams,
+        unit_id: int,
+    ) -> AsyncIterator[ModbusUnit]:
+        await hook()
+        async with probe(hass, params, unit_id) as unit:
+            yield unit
+
+    return patch(
+        "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
+        side_effect=_probe,
+    )
+
+
+@pytest.mark.usefixtures("connection_class")
+@pytest.mark.parametrize(
+    ("real_path", "state"),
+    [
+        # A by-id link to the port the entry holds
+        pytest.param("/dev/ttyUSB0", ConfigEntryState.NOT_LOADED, id="same_port"),
+        pytest.param("/dev/ttyUSB1", ConfigEntryState.LOADED, id="other_port"),
+    ],
+)
+async def test_relink_onto_another_path_to_the_port(
+    hass: HomeAssistant, real_path: str, state: ConfigEntryState
+) -> None:
+    """Test that the entry releases a port the new path also leads to."""
+    (entry,) = await _set_up(hass, MOCK_SERIAL_ENTRY_DATA)
+    by_id = "/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A10K5XYZ-if00-port0"
+    states: list[ConfigEntryState] = []
+
+    async def _record_state() -> None:
+        states.append(entry.state)
+
+    with (
+        patch(
+            "custom_components.comfoconnect_modbus.config_flow.os.path.realpath",
+            side_effect=lambda path: real_path if path == by_id else path,
+        ),
+        _patch_probe(_record_state),
+    ):
+        result = await _reconfigure_serial(
+            hass, entry, {**MOCK_SERIAL_INPUT, CONF_DEVICE: by_id}
+        )
+
+    assert result["reason"] == "reconfigure_successful"
+    # The entry must not hold the port while the probe opens it again
+    assert states == [state]
+    assert entry.data[CONF_DEVICE] == by_id
+    assert entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.usefixtures("connection_class")
+async def test_relink_from_setup_retry(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test that a retrying entry can't take the port during the probe."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={**MOCK_SERIAL_ENTRY_DATA, CONF_UNIT_ID: 3}
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    # The gateway on unit ID 3 has no ventilation unit
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+    async def _run_due_retry() -> None:
+        freezer.tick(timedelta(minutes=5))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+    with _patch_probe(_run_due_retry):
+        result = await _reconfigure_serial(
+            hass, entry, {**MOCK_SERIAL_INPUT, CONF_BAUDRATE: "9600"}
+        )
+
+    # A retry during the probe would hold the port at 19200 baud
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_BAUDRATE] == 9600
+    assert entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.usefixtures("connection_class")
+async def test_relink_while_the_entry_gets_set_up(hass: HomeAssistant) -> None:
+    """Test that a failed probe leaves an entry alone that got set up meanwhile."""
+    (entry,) = await _set_up(hass, MOCK_SERIAL_ENTRY_DATA)
+
+    async def _set_up_entry() -> None:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+
+    with _patch_probe(_set_up_entry):
+        result = await _reconfigure_serial(
+            hass, entry, {**MOCK_SERIAL_INPUT, CONF_BAUDRATE: "9600"}
+        )
+
+    # The entry holds the port again with its old line settings
+    assert result["errors"] == {"base": "link_in_use"}
+    assert entry.data == MOCK_SERIAL_ENTRY_DATA
+    assert entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.usefixtures("connection_class")
+async def test_relink_onto_a_link_taken_during_the_probe(hass: HomeAssistant) -> None:
+    """Test that the entry gets set back up when the flow aborts after the probe."""
+    (entry,) = await _set_up(hass, MOCK_SERIAL_ENTRY_DATA)
+    new_data = {**MOCK_SERIAL_ENTRY_DATA, CONF_BAUDRATE: 9600}
+
+    async def _add_entry() -> None:
+        MockConfigEntry(domain=DOMAIN, data=new_data).add_to_hass(hass)
+
+    with _patch_probe(_add_entry):
+        result = await _reconfigure_serial(
+            hass, entry, {**MOCK_SERIAL_INPUT, CONF_BAUDRATE: "9600"}
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    # The entry is loaded again on its old settings
+    assert entry.data == MOCK_SERIAL_ENTRY_DATA
+    assert entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.usefixtures("connection_class")
+async def test_relink_over_tcp_keeps_the_entry_loaded(hass: HomeAssistant) -> None:
+    """Test that a TCP entry stays loaded while the probe checks a new host."""
+    (entry,) = await _set_up(hass, MOCK_ENTRY_DATA)
+    states: list[ConfigEntryState] = []
+
+    async def _record_state() -> None:
+        states.append(entry.state)
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": STEP_RECONFIGURE_TCP}
+    )
+    with _patch_probe(_record_state):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**MOCK_TCP_INPUT, CONF_HOST: "192.168.1.101"}
+        )
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert result["reason"] == "reconfigure_successful"
+    # Two TCP endpoints never share a port, so the entry keeps its link
+    assert states == [ConfigEntryState.LOADED]
+    assert entry.data[CONF_HOST] == "192.168.1.101"
+
+
+BY_ID = "/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A10K5XYZ-if00-port0"
+
+
+def _patch_by_id_alias() -> _patch[MagicMock]:
+    """Patch path resolution so `BY_ID` leads to /dev/ttyUSB0."""
+    return patch(
+        "custom_components.comfoconnect_modbus.config_flow.os.path.realpath",
+        side_effect=lambda path: "/dev/ttyUSB0" if path == BY_ID else path,
+    )
+
+
+async def _add_serial(
+    hass: HomeAssistant, user_input: dict[str, Any]
+) -> ConfigFlowResult:
+    """Add a gateway on the serial link settings in ``user_input``."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": TYPE_SERIAL}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return result
+
+
+@pytest.mark.usefixtures("connection_class")
+async def test_alias_of_another_entrys_link_is_a_duplicate(
+    hass: HomeAssistant,
+) -> None:
+    """Test that a by-id alias of a configured port and unit ID aborts."""
+    _, second = await _set_up(
+        hass, MOCK_SERIAL_ENTRY_DATA, {**MOCK_SERIAL_ENTRY_DATA, CONF_UNIT_ID: 2}
+    )
+    # Unit ID 1 on the alias is the first entry's gateway
+    user_input = {**MOCK_SERIAL_INPUT, CONF_DEVICE: BY_ID}
+
+    with _patch_by_id_alias():
+        reconfigured = await _reconfigure_serial(hass, second, user_input)
+        added = await _add_serial(hass, user_input)
+
+    assert reconfigured["reason"] == "already_configured"
+    assert added["reason"] == "already_configured"
+    assert second.data == {**MOCK_SERIAL_ENTRY_DATA, CONF_UNIT_ID: 2}
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 2
+
+
+async def test_alias_of_a_port_held_with_other_line_settings(
+    hass: HomeAssistant, connection_class: MagicMock
+) -> None:
+    """Test that a by-id alias can't open a held port with other line settings."""
+    first, second = await _set_up(
+        hass, MOCK_SERIAL_ENTRY_DATA, {**MOCK_SERIAL_ENTRY_DATA, CONF_UNIT_ID: 2}
+    )
+    alias = {**MOCK_SERIAL_INPUT, CONF_DEVICE: BY_ID, CONF_BAUDRATE: "9600"}
+
+    with _patch_by_id_alias():
+        reconfigured = await _reconfigure_serial(
+            hass, second, {**alias, CONF_UNIT_ID: 2}
+        )
+        added = await _add_serial(hass, {**alias, CONF_UNIT_ID: 3})
+
+    for result in (reconfigured, added):
+        assert result["errors"] == {"base": "link_in_use"}
+        assert result["description_placeholders"] == {"endpoint": BY_ID}
+    # The first entry still holds the port, so nothing was unloaded or probed
+    assert first.state is ConfigEntryState.LOADED
+    assert second.state is ConfigEntryState.LOADED
+    assert second.data == {**MOCK_SERIAL_ENTRY_DATA, CONF_UNIT_ID: 2}
+    connection_class.assert_called_once()
+
+
+@pytest.mark.usefixtures("connection_class")
+@pytest.mark.parametrize(
+    ("load_peer", "baudrate"),
+    [
+        # The same line settings can share the port
+        pytest.param(True, "19200", id="same_line_settings"),
+        # An entry that isn't loaded holds no port
+        pytest.param(False, "9600", id="peer_not_loaded"),
+    ],
+)
+async def test_alias_of_a_port_that_can_be_shared(
+    hass: HomeAssistant, load_peer: bool, baudrate: str
+) -> None:
+    """Test that a by-id alias may reach a port no entry holds differently."""
+    peer = MockConfigEntry(domain=DOMAIN, data=MOCK_SERIAL_ENTRY_DATA)
+    peer.add_to_hass(hass)
+    if load_peer:
+        assert await hass.config_entries.async_setup(peer.entry_id)
+    user_input = {
+        **MOCK_SERIAL_INPUT,
+        CONF_DEVICE: BY_ID,
+        CONF_BAUDRATE: baudrate,
+        CONF_UNIT_ID: 2,
+    }
+
+    with _patch_by_id_alias():
+        result = await _add_serial(hass, user_input)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    # The entry keeps the path as entered
+    assert result["data"][CONF_DEVICE] == BY_ID

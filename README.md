@@ -22,6 +22,8 @@ The integration is not in the Marketplace catalog yet. Add this repository as a 
 
 The integration checks that the gateway reaches a supported ventilation unit before it creates the entry.
 
+To change the host, the port, the serial settings or the unit ID later, open the integration's entry and choose **Reconfigure**. You can also switch between Modbus TCP and Modbus RTU there. The integration checks the new settings the same way before it saves them, and keeps the old ones if the check fails. Two gateways on one RS-485 bus must use the same baud rate and parity, so change the line settings of the gateway that is alone on its port, or remove the other entry first.
+
 ## What you get
 
 - **The fan**, named after the device, with three speeds (33 %, 66 % and 100 %) and three presets:

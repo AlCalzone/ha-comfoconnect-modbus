@@ -1,15 +1,53 @@
 {
   "config": {
     "abort": {
-      "already_configured": "Device is already configured"
+      "already_configured": "Device is already configured",
+      "reconfigure_successful": "Re-configuration was successful"
     },
     "error": {
       "cannot_connect": "Failed to connect",
+      "link_in_use": "Another entry uses {endpoint} with other link settings. Use the same baud rate and parity, or remove the other entry first.",
       "no_path_to_unit": "The gateway answered, but it has no path to a ventilation unit. Check the ComfoNet cable.",
       "no_ventilation_unit": "The gateway answered, but it does not reach a ComfoAir Q or Flex ventilation unit (connection state {state}). Check the ComfoNet cable and the unit's firmware.",
+      "tcp_link_in_use": "Another entry uses {endpoint} with other link settings. Remove the other entry first.",
       "unknown": "Unexpected error"
     },
     "step": {
+      "reconfigure": {
+        "description": "Choose how Home Assistant reaches this gateway now.",
+        "menu_options": {
+          "reconfigure_serial": "Serial port (Modbus RTU)",
+          "reconfigure_tcp": "Network (Modbus TCP)"
+        }
+      },
+      "reconfigure_serial": {
+        "data": {
+          "baudrate": "Baud rate",
+          "device": "Serial port",
+          "parity": "Parity",
+          "unit_id": "Modbus unit ID"
+        },
+        "data_description": {
+          "baudrate": "The baud rate set on the gateway's Protocols and services page.",
+          "device": "The serial port wired to the gateway's RS-485 terminals A and B. Ports shared over the network by a serial proxy, such as an ESPHome device, are listed here alongside the local ones.",
+          "parity": "The parity set on the gateway. The default is even. Without parity, the gateway uses 2 stop bits.",
+          "unit_id": "The Modbus unit ID set on the gateway's Protocols and services page. The default is 1."
+        },
+        "description": "Reach this gateway over RS-485 (Modbus RTU). Select Modbus RTU on the gateway's Protocols and services page first."
+      },
+      "reconfigure_tcp": {
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "unit_id": "Modbus unit ID"
+        },
+        "data_description": {
+          "host": "The hostname or IP address of the ComfoConnect PRO, as shown on its Network page.",
+          "port": "The Modbus TCP port to connect on. The gateway uses 502.",
+          "unit_id": "The Modbus unit ID set on the gateway's Protocols and services page. The default is 1."
+        },
+        "description": "Reach this gateway over the network (Modbus TCP). Select Modbus TCP on the gateway's Protocols and services page first."
+      },
       "serial": {
         "data": {
           "baudrate": "Baud rate",

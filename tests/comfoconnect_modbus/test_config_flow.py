@@ -16,6 +16,10 @@ from modbus_connection.mock import MockModbusConnection, MockModbusUnit
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, get_schema_suggested_value
 
+from custom_components.comfoconnect_modbus.config_flow import (
+    STEP_RECONFIGURE_SERIAL,
+    STEP_RECONFIGURE_TCP,
+)
 from custom_components.comfoconnect_modbus.const import (
     CONF_BAUDRATE,
     CONF_PARITY,
@@ -390,3 +394,278 @@ async def test_user_step_keeps_an_ipv6_scope_id(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_HOST] == "fe80::1%Eth0"
+
+
+async def _start_reconfigure(
+    hass: HomeAssistant, entry: MockConfigEntry, step_id: str
+) -> dict[str, Any]:
+    """Open the reconfigure flow, pick ``step_id`` from its menu, return the form."""
+    result = await entry.start_reconfigure_flow(hass)
+
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == [STEP_RECONFIGURE_TCP, STEP_RECONFIGURE_SERIAL]
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": step_id}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == step_id
+    assert result["errors"] == {}
+    return result
+
+
+@pytest.mark.parametrize(
+    ("data", "step_id", "user_input", "expected_data"),
+    [
+        pytest.param(
+            MOCK_ENTRY_DATA,
+            STEP_RECONFIGURE_TCP,
+            {**MOCK_TCP_INPUT, CONF_HOST: " Gateway.LOCAL "},
+            {**MOCK_ENTRY_DATA, CONF_HOST: "gateway.local"},
+            id="new_host",
+        ),
+        pytest.param(
+            MOCK_ENTRY_DATA,
+            STEP_RECONFIGURE_TCP,
+            {**MOCK_TCP_INPUT, CONF_UNIT_ID: 2},
+            {**MOCK_ENTRY_DATA, CONF_UNIT_ID: 2},
+            # The entry's own link must not count as a duplicate
+            id="same_gateway_other_unit_id",
+        ),
+        pytest.param(
+            MOCK_ENTRY_DATA,
+            STEP_RECONFIGURE_SERIAL,
+            MOCK_SERIAL_INPUT,
+            MOCK_SERIAL_ENTRY_DATA,
+            id="tcp_to_serial",
+        ),
+        pytest.param(
+            MOCK_SERIAL_ENTRY_DATA,
+            STEP_RECONFIGURE_TCP,
+            MOCK_TCP_INPUT,
+            MOCK_ENTRY_DATA,
+            id="serial_to_tcp",
+        ),
+    ],
+)
+async def test_reconfigure(
+    hass: HomeAssistant,
+    mock_setup_entry: AsyncMock,
+    data: dict[str, Any],
+    step_id: str,
+    user_input: dict[str, Any],
+    expected_data: dict[str, Any],
+) -> None:
+    """Test that reconfiguring replaces the link settings and reloads the entry."""
+    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry.add_to_hass(hass)
+    result = await _start_reconfigure(hass, entry, step_id)
+
+    with _patch_temporary_unit(_gateway()):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], user_input
+        )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert dict(entry.data) == expected_data
+    assert len(mock_setup_entry.mock_calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("data", "step_id", "field", "suggested"),
+    [
+        pytest.param(
+            MOCK_ENTRY_DATA, STEP_RECONFIGURE_TCP, CONF_HOST, "192.168.1.100", id="tcp"
+        ),
+        # The selector offers the baud rates as strings
+        pytest.param(
+            MOCK_SERIAL_ENTRY_DATA,
+            STEP_RECONFIGURE_SERIAL,
+            CONF_BAUDRATE,
+            "19200",
+            id="serial",
+        ),
+        # A form for the other link type suggests nothing, even for the unit ID
+        # both types share
+        pytest.param(
+            MOCK_ENTRY_DATA, STEP_RECONFIGURE_SERIAL, CONF_UNIT_ID, None, id="other"
+        ),
+    ],
+)
+async def test_reconfigure_suggests_the_current_settings(
+    hass: HomeAssistant,
+    data: dict[str, Any],
+    step_id: str,
+    field: str,
+    suggested: str | None,
+) -> None:
+    """Test that the form suggests the entry's settings for its own link type."""
+    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry.add_to_hass(hass)
+
+    result = await _start_reconfigure(hass, entry, step_id)
+
+    assert get_schema_suggested_value(result["data_schema"].schema, field) == suggested
+
+
+async def test_reconfigure_onto_another_entrys_link(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that reconfiguring onto another entry's link aborts without a probe."""
+    MockConfigEntry(domain=DOMAIN, data=MOCK_SERIAL_ENTRY_DATA).add_to_hass(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
+    entry.add_to_hass(hass)
+    result = await _start_reconfigure(hass, entry, STEP_RECONFIGURE_SERIAL)
+
+    with _patch_temporary_unit(_gateway()) as mock_temporary_unit:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], MOCK_SERIAL_INPUT
+        )
+
+    mock_temporary_unit.assert_not_called()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert dict(entry.data) == MOCK_ENTRY_DATA
+
+
+async def test_reconfigure_link_taken_during_the_probe(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that reconfiguring aborts when another entry takes the link meanwhile."""
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
+    entry.add_to_hass(hass)
+    result = await _start_reconfigure(hass, entry, STEP_RECONFIGURE_SERIAL)
+    connection = _gateway()
+
+    @asynccontextmanager
+    async def _get_temporary_unit(
+        hass: HomeAssistant,
+        params: ModbusSerialParams | ModbusTcpParams,
+        unit_id: int,
+    ) -> AsyncIterator[MockModbusUnit]:
+        MockConfigEntry(domain=DOMAIN, data=MOCK_SERIAL_ENTRY_DATA).add_to_hass(hass)
+        yield connection.for_unit(unit_id)
+
+    with patch(
+        "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
+        side_effect=_get_temporary_unit,
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], MOCK_SERIAL_INPUT
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert dict(entry.data) == MOCK_ENTRY_DATA
+
+
+async def test_reconfigure_probe_error(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that a failed probe keeps the entry as it was and the form recovers."""
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_SERIAL_ENTRY_DATA)
+    entry.add_to_hass(hass)
+    result = await _start_reconfigure(hass, entry, STEP_RECONFIGURE_SERIAL)
+    user_input = {**MOCK_SERIAL_INPUT, CONF_BAUDRATE: "9600"}
+
+    with patch(
+        "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
+        return_value=_RaisingTemporaryUnit(ModbusTimeoutError("timed out")),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], user_input
+        )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert dict(entry.data) == MOCK_SERIAL_ENTRY_DATA
+    # The entry was not loaded, so the failed probe must not set it up
+    assert entry.state is config_entries.ConfigEntryState.NOT_LOADED
+    assert not mock_setup_entry.mock_calls
+    # The form keeps the input
+    assert (
+        get_schema_suggested_value(result["data_schema"].schema, CONF_BAUDRATE)
+        == "9600"
+    )
+
+    with _patch_temporary_unit(_gateway()):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], user_input
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_BAUDRATE] == 9600
+
+
+@pytest.mark.parametrize(
+    ("connection_type", "user_input", "error", "endpoint"),
+    [
+        pytest.param(
+            TYPE_SERIAL, MOCK_SERIAL_INPUT, "link_in_use", "/dev/ttyUSB0", id="serial"
+        ),
+        pytest.param(
+            TYPE_TCP, MOCK_TCP_INPUT, "tcp_link_in_use", "192.168.1.100:502", id="tcp"
+        ),
+        pytest.param(
+            TYPE_TCP,
+            {**MOCK_TCP_INPUT, CONF_HOST: "fe80::1"},
+            "tcp_link_in_use",
+            "[fe80::1]:502",
+            id="ipv6",
+        ),
+    ],
+)
+async def test_user_step_link_in_use(
+    hass: HomeAssistant,
+    mock_setup_entry: AsyncMock,
+    connection_type: str,
+    user_input: dict[str, Any],
+    error: str,
+    endpoint: str,
+) -> None:
+    """Test that the flow names the endpoint another entry holds differently."""
+    flow_id = await _start_flow(hass, connection_type)
+    in_use = HomeAssistantError(
+        translation_domain="modbus",
+        translation_key="device_in_use",
+        translation_placeholders={
+            "endpoint": "('serial', '/dev/ttyUSB0')",
+            "existing_params": "baudrate 9600",
+            "params": "baudrate 19200",
+        },
+    )
+
+    with patch(
+        "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
+        return_value=_RaisingTemporaryUnit(in_use),
+    ):
+        result = await hass.config_entries.flow.async_configure(flow_id, user_input)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": error}
+    # The flow names the endpoint as the user entered it
+    assert result["description_placeholders"] == {"endpoint": endpoint}
+
+
+async def test_user_step_other_device_in_use_error(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that only core's modbus helper's in-use error counts as a held link."""
+    flow_id = await _start_flow(hass, TYPE_TCP)
+    in_use = HomeAssistantError(
+        translation_domain="other", translation_key="device_in_use"
+    )
+
+    with patch(
+        "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
+        return_value=_RaisingTemporaryUnit(in_use),
+    ):
+        result = await hass.config_entries.flow.async_configure(flow_id, MOCK_TCP_INPUT)
+
+    # Another integration's error with the same key is a plain connection failure
+    assert result["errors"] == {"base": "cannot_connect"}
