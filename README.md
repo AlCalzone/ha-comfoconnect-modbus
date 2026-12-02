@@ -2,7 +2,7 @@
 
 Connect a Zehnder ComfoAir Q or Flex ventilation unit to Home Assistant through the ComfoConnect PRO gateway, over Modbus TCP or Modbus RTU. The integration's domain is `comfoconnect_modbus`.
 
-This release has the fan, the sensors and the temperature profile selects. Numbers, switches and the other platforms follow in later releases.
+This release has the fan, the sensors, the temperature profile selects and two numbers. Switches and the other platforms follow in later releases.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ The integration checks that the gateway reaches a supported ventilation unit bef
 - **The fan**, named after the device, with three speeds (33 %, 66 % and 100 %) and three presets:
   - **Auto** hands the speed to the unit's auto mode.
   - **Away** runs the unit's away function. It has no speed of its own.
-  - **Boost** runs the fans at the high speed for 30 minutes. Then the unit returns to the mode from before.
+  - **Boost** runs the fans at the high speed for the **Boost duration**. Then the unit returns to the mode from before.
 
   Choosing a speed turns auto mode, away and boost off. The unit can't be turned off over Modbus, so the fan refuses a speed of 0 %. The fan shows a change at once and reads the unit again a few seconds later, once the unit has applied it.
 - **Airflow**, and the temperature and humidity of the extract, exhaust, outdoor and supply air.
@@ -36,6 +36,8 @@ The integration checks that the gateway reaches a supported ventilation unit bef
 - **Active error 1** to **5** with the alarm names. Only the first one is enabled by default.
 - **Temperature profile** (select): normal, cold or warm. It applies in the adaptive and fixed profile modes.
 - **Temperature profile mode** (select): adaptive, fixed or external setpoint.
+- **External setpoint** (number): the comfort temperature in the external setpoint mode, from 0 to 40 °C. It is unavailable in the other modes.
+- **Boost duration** (number): how long a boost started from Home Assistant lasts, from 60 to 65534 seconds. The default is 30 minutes. The gateway reads back only the time left on a running boost, so Home Assistant keeps the duration and writes it before each boost. It resets to 30 minutes if the entity is disabled. A boost started from Zehnder's app uses the app's duration.
 - One device per CO₂ zone, with that zone's CO₂ sensor, added once the zone reports a level.
 
 The integration polls the gateway every 30 seconds.

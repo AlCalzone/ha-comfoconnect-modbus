@@ -20,7 +20,7 @@ from homeassistant.util.percentage import (
     percentage_to_ordered_list_item,
 )
 
-from .const import BOOST_DURATION, DOMAIN, WRITE_SETTLE_TIME
+from .const import DOMAIN, WRITE_SETTLE_TIME
 from .coordinator import ComfoConnectProConfigEntry
 from .entity import ComfoConnectProEntity, ComfoConnectProEntityDescription
 
@@ -222,7 +222,7 @@ class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
                 await controls.async_write_away_function(False)
                 # Write the length before each boost, because Zehnder's app
                 # writes a length of its own
-                await controls.async_write_boost_time(BOOST_DURATION)
+                await controls.async_write_boost_time(self.coordinator.boost_duration)
                 await controls.async_write_boost(True)
                 self._async_set_optimistic(PRESET_BOOST, 100)
                 return

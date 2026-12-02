@@ -66,6 +66,14 @@
         }
       }
     },
+    "number": {
+      "boost_duration": {
+        "name": "Boost duration"
+      },
+      "external_setpoint": {
+        "name": "External setpoint"
+      }
+    },
     "select": {
       "temperature_profile": {
         "name": "Temperature profile",
