@@ -19,12 +19,13 @@ from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from . import seed
+from . import seed, setup_integration
 
 COMFOHOOD = "binary_sensor.comfoair_comfohood"
 ERROR = "binary_sensor.comfoair_error"
 FILTER = "binary_sensor.comfoair_filter"
 STANDBY = "binary_sensor.comfoair_standby"
+ALL = (ERROR, FILTER, STANDBY, COMFOHOOD)
 
 
 @pytest.fixture
@@ -45,31 +46,23 @@ async def _poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
     await hass.async_block_till_done()
 
 
-@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+@pytest.mark.usefixtures("mock_get_unit")
 async def test_binary_sensors(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     snapshot: SnapshotAssertion,
-    init_integration: MockConfigEntry,
+    mock_config_entry: MockConfigEntry,
+    mock_unit: MockModbusUnit,
+    platforms: list[Platform],
 ) -> None:
     """Test that the binary sensors get created with their state."""
-    await snapshot_platform(hass, entity_registry, snapshot, init_integration.entry_id)
+    seed(mock_unit, discrete={0x0003: True})  # ComfoHood on
+    await setup_integration(hass, mock_config_entry, platforms)
+
+    await snapshot_platform(hass, entity_registry, snapshot, mock_config_entry.entry_id)
 
 
 @pytest.mark.usefixtures("init_integration")
-async def test_comfohood_disabled_by_default(
-    hass: HomeAssistant, entity_registry: er.EntityRegistry
-) -> None:
-    """Test that the ComfoHood binary sensor starts disabled."""
-    entry = entity_registry.async_get(COMFOHOOD)
-
-    assert entry is not None
-    # The input reads off without a ComfoHood fitted
-    assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
-    assert hass.states.get(COMFOHOOD) is None
-
-
-@pytest.mark.usefixtures("entity_registry_enabled_by_default", "init_integration")
 async def test_binary_sensors_follow_the_unit(
     hass: HomeAssistant, mock_unit: MockModbusUnit, freezer: FrozenDateTimeFactory
 ) -> None:
@@ -93,14 +86,63 @@ async def test_binary_sensors_follow_the_unit(
 
 
 @pytest.mark.usefixtures("init_integration")
+async def test_comfohood_added_when_it_runs(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_unit: MockModbusUnit,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test that the ComfoHood sensor appears once the hood runs and stays after."""
+    # The seeded ComfoHood input reads off, which a unit without a hood also reads
+    assert entity_registry.async_get(COMFOHOOD) is None
+
+    seed(mock_unit, discrete={0x0003: True})  # ComfoHood on
+    await _poll(hass, freezer)
+    await _poll(hass, freezer)
+
+    assert hass.states.get(COMFOHOOD).state == STATE_ON
+    # The second poll with the hood on must not add the sensor again
+    assert "already exists" not in caplog.text
+
+    seed(mock_unit, discrete={0x0003: False})  # ComfoHood off
+    assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    # The reload adds the sensor again because an earlier setup added it
+    assert hass.states.get(COMFOHOOD).state == STATE_OFF
+
+
+@pytest.mark.usefixtures("mock_get_unit")
 async def test_failed_status_read(
-    hass: HomeAssistant, mock_unit: MockModbusUnit, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_unit: MockModbusUnit,
+    freezer: FrozenDateTimeFactory,
+    platforms: list[Platform],
 ) -> None:
     """Test that the binary sensors are unavailable while the status read fails."""
-    # The first discrete input of the status block
+    seed(mock_unit, discrete={0x0003: True})  # ComfoHood on
+    await setup_integration(hass, mock_config_entry, platforms)
+    # Discrete input 0x0001 is the first entry of the status block
     mock_unit.fail_read(
         address(0x0001), IllegalDataAddressError(), register_type="discrete"
     )
     await _poll(hass, freezer)
 
-    assert hass.states.get(ERROR).state == STATE_UNAVAILABLE
+    # Every binary sensor reads the status block
+    assert [hass.states.get(entity_id).state for entity_id in ALL] == [
+        STATE_UNAVAILABLE
+    ] * len(ALL)
+
+    mock_unit.fail_read(address(0x0001), None, register_type="discrete")
+    await _poll(hass, freezer)
+
+    # The error flag and the hood read on, the others off
+    assert [hass.states.get(entity_id).state for entity_id in ALL] == [
+        STATE_ON,
+        STATE_OFF,
+        STATE_OFF,
+        STATE_ON,
+    ]

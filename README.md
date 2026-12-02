@@ -37,7 +37,7 @@ The integration checks that the gateway reaches a supported ventilation unit bef
 - **Filter** (binary sensor): on when the filters must be replaced.
 - **Standby** (binary sensor): on while the unit is in standby.
 - **Error** (binary sensor, diagnostic): on while at least one alarm is active.
-- **ComfoHood** (binary sensor): on while the ComfoHood cooker hood runs. It is disabled by default, because the gateway can't tell whether a ComfoHood is fitted.
+- **ComfoHood** (binary sensor): on while the ComfoHood cooker hood runs. The gateway can't tell whether a ComfoHood is fitted, so the sensor is added the first time the hood runs. After that it stays.
 - **Temperature profile** (select): normal, cold or warm. It applies in the adaptive and fixed profile modes.
 - **Temperature profile mode** (select): adaptive, fixed or external setpoint.
 - **External setpoint** (number): the comfort temperature in the external setpoint mode, from 0 to 40 °C. It is unavailable in the other modes.
