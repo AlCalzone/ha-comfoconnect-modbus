@@ -31,7 +31,7 @@ from homeassistant.components.fan import (
 )
 from homeassistant.components.homeassistant import SERVICE_UPDATE_ENTITY
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import ATTR_ENTITY_ID, Platform
+from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, Platform
 from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN, HomeAssistant
 from homeassistant.exceptions import (
     HomeAssistantError,
@@ -294,8 +294,8 @@ async def test_state_follows_the_unit(
     await _wait(hass, freezer, SCAN_INTERVAL)
 
     assert _shown(hass) == shown
-    # The unit has no off state
-    assert hass.states.get(FAN).state == "on"
+    # The unit is not in standby
+    assert hass.states.get(FAN).state == STATE_ON
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -571,3 +571,25 @@ async def test_auto_speed_skips_the_poll_right_after_a_boost(
     await _call(hass, SERVICE_SET_PRESET_MODE, {ATTR_PRESET_MODE: "auto"})
 
     assert _shown(hass) == ("auto", 66)
+
+
+@pytest.mark.parametrize(
+    ("standby", "state"),
+    [
+        pytest.param(True, STATE_OFF, id="standby"),
+        pytest.param(False, STATE_ON, id="running"),
+    ],
+)
+async def test_off_while_in_standby(
+    hass: HomeAssistant,
+    mock_unit: MockModbusUnit,
+    freezer: FrozenDateTimeFactory,
+    init_integration: MockConfigEntry,
+    standby: bool,
+    state: str,
+) -> None:
+    """Test that the fan shows off while the unit is in standby."""
+    seed(mock_unit, discrete={0x0002: standby})  # Standby
+    await _wait(hass, freezer, SCAN_INTERVAL)
+
+    assert hass.states.get(FAN).state == state

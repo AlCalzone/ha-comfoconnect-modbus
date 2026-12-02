@@ -59,7 +59,8 @@ async def async_setup_entry(
     async_add_entities([ComfoConnectProFan(entry.runtime_data, VENTILATION)])
 
 
-# The unit always ventilates, so the fan has no off state. Away and boost run
+# The unit can't be turned off over Modbus. The fan shows off only while the
+# unit is in standby, which is set on the unit itself. Away and boost run
 # on top of auto mode or a manual speed. The unit returns to that mode when
 # they end.
 class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
@@ -121,8 +122,8 @@ class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
     @property
     @override
     def is_on(self) -> bool:
-        """Return True, because the unit always ventilates."""
-        return True
+        """Return False while the unit is in standby."""
+        return not self.coordinator.device.status.standby
 
     @property
     @override
@@ -184,7 +185,7 @@ class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
 
     @override
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Refuse, because the unit always ventilates."""
+        """Refuse, because the unit can't be turned off over Modbus."""
         raise ServiceValidationError(
             translation_domain=DOMAIN, translation_key="cannot_turn_off"
         )

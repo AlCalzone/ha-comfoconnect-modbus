@@ -29,7 +29,7 @@ The integration checks that the gateway reaches a supported ventilation unit bef
   - **Away** runs the unit's away function. It has no speed of its own.
   - **Boost** runs the fans at the high speed for the **Boost duration**. Then the unit returns to the mode from before.
 
-  Choosing a speed turns auto mode, away and boost off. The unit can't be turned off over Modbus, so the fan refuses a speed of 0 %. The fan shows a change at once and reads the unit again a few seconds later, once the unit has applied it.
+  Choosing a speed turns auto mode, away and boost off. The unit can't be turned off over Modbus, so the fan refuses a speed of 0 %. The fan shows off while the unit is in standby. The fan shows a change at once and reads the unit again a few seconds later, once the unit has applied it.
 - **Airflow**, and the temperature and humidity of the extract, exhaust, outdoor and supply air.
 - **Room temperature** and **Room humidity**, added once the unit reports them.
 - **Filter days remaining**, **Comfort temperature** and **Boost time remaining**.
