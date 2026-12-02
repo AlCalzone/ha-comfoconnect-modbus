@@ -37,7 +37,7 @@ The integration checks that the gateway reaches a supported ventilation unit bef
 - **Temperature profile** (select): normal, cold or warm. It applies in the adaptive and fixed profile modes.
 - **Temperature profile mode** (select): adaptive, fixed or external setpoint.
 - **External setpoint** (number): the comfort temperature in the external setpoint mode, from 0 to 40 °C. It is unavailable in the other modes.
-- **Boost duration** (number): how long a boost started from Home Assistant lasts, from 60 to 65534 seconds. The default is 30 minutes. The gateway reads back only the time left on a running boost, so Home Assistant keeps the duration and writes it before each boost. It resets to 30 minutes if the entity is disabled. A boost started from Zehnder's app uses the app's duration.
+- **Boost duration** (number): how long a boost started from Home Assistant lasts, from 60 to 65534 seconds. The default is 30 minutes. The gateway reads back only the time left on a running boost, so Home Assistant keeps the duration and writes it before each boost. If you disable the entity, boosts keep the last duration until the integration loads again, for example after a restart. Then they use 30 minutes. A boost started from Zehnder's app uses the app's duration.
 - One device per CO₂ zone, with that zone's CO₂ sensor, added once the zone reports a level.
 
 The integration polls the gateway every 30 seconds.

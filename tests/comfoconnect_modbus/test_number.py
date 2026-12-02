@@ -1,10 +1,15 @@
 """Tests for the Zehnder ComfoConnect PRO number platform."""
 
+from collections.abc import Callable
 from datetime import timedelta
 
 from comfoconnect_pro_modbus.model import address
 from freezegun.api import FrozenDateTimeFactory
-from modbus_connection import IllegalDataValueError
+from modbus_connection import (
+    IllegalDataAddressError,
+    IllegalDataValueError,
+    ModbusConnectionError,
+)
 from modbus_connection.mock import MockModbusUnit, WriteEvent
 import pytest
 from pytest_homeassistant.common import (
@@ -270,3 +275,70 @@ async def test_boost_writes_the_boost_duration(
     ]
     # Each boost writes the duration the number held at that moment
     assert boost_times == [[first], [600]]
+
+
+@pytest.mark.usefixtures("init_integration")
+@pytest.mark.parametrize(
+    ("entity_id", "shown"),
+    [
+        pytest.param(EXTERNAL_SETPOINT, "22.0", id="external_setpoint"),
+        pytest.param(BOOST_DURATION, "1800", id="boost_duration"),
+    ],
+)
+async def test_nan_is_refused(
+    hass: HomeAssistant,
+    mock_unit: MockModbusUnit,
+    freezer: FrozenDateTimeFactory,
+    entity_id: str,
+    shown: str,
+) -> None:
+    """Test that NaN is refused before anything is written or kept."""
+    seed(mock_unit, holding={0x0003: 2})  # Profile mode: external setpoint
+    await _poll(hass, freezer)
+    writes: list[WriteEvent] = []
+    mock_unit.on_write(writes.append)
+
+    with pytest.raises(
+        ServiceValidationError, match="^The value must be a finite number$"
+    ):
+        await _set_value(hass, entity_id, float("nan"))
+
+    assert writes == []
+    # The number keeps the value from before
+    assert hass.states.get(entity_id).state == shown
+
+
+@pytest.mark.usefixtures("init_integration")
+@pytest.mark.parametrize(
+    "fail",
+    [
+        pytest.param(
+            # The first register of the settings block, which holds the
+            # controls
+            lambda unit: unit.fail_read(
+                address(0x0001), IllegalDataAddressError(), register_type="holding"
+            ),
+            id="controls_read",
+        ),
+        pytest.param(
+            lambda unit: unit.fail_requests(ModbusConnectionError("socket closed")),
+            id="link_down",
+        ),
+    ],
+)
+async def test_boost_duration_stays_available(
+    hass: HomeAssistant,
+    mock_unit: MockModbusUnit,
+    freezer: FrozenDateTimeFactory,
+    fail: Callable[[MockModbusUnit], None],
+) -> None:
+    """Test that the boost duration can be set while the gateway fails to answer."""
+    fail(mock_unit)
+    await _poll(hass, freezer)
+    # The external setpoint shows the gateway's register
+    assert hass.states.get(EXTERNAL_SETPOINT).state == STATE_UNAVAILABLE
+
+    await _set_value(hass, BOOST_DURATION, 600)
+
+    # Home Assistant keeps the boost duration, so it needs no gateway
+    assert hass.states.get(BOOST_DURATION).state == "600"

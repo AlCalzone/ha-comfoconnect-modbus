@@ -1,6 +1,7 @@
 """Support for Zehnder ComfoConnect PRO numbers."""
 
 from dataclasses import dataclass
+import math
 from typing import override
 
 from comfoconnect_pro_modbus import (
@@ -18,9 +19,10 @@ from homeassistant.components.number import (
 )
 from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import BOOST_DURATION_MAX, BOOST_DURATION_MIN
+from .const import BOOST_DURATION_MAX, BOOST_DURATION_MIN, DOMAIN
 from .coordinator import ComfoConnectProConfigEntry
 from .entity import ComfoConnectProEntity, ComfoConnectProEntityDescription
 
@@ -52,13 +54,23 @@ BOOST_DURATION_NUMBER = ComfoConnectProNumberDescription(
     key="boost_duration",
     translation_key="boost_duration",
     entity_category=EntityCategory.CONFIG,
-    device_class=NumberDeviceClass.DURATION,
+    # The number has no duration device class, because the frontend can
+    # show a duration in hours and round 1800 s to 0 h
     native_unit_of_measurement=UnitOfTime.SECONDS,
     native_min_value=BOOST_DURATION_MIN,
     native_max_value=BOOST_DURATION_MAX,
     native_step=1,
     mode=NumberMode.BOX,
 )
+
+
+def _require_finite(value: float) -> None:
+    """Raise a ServiceValidationError for NaN or infinity."""
+    # The number service's range check lets NaN through
+    if not math.isfinite(value):
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="not_a_number"
+        )
 
 
 async def async_setup_entry(
@@ -104,6 +116,7 @@ class ComfoConnectProExternalSetpointNumber(ComfoConnectProEntity, NumberEntity)
     @override
     async def async_set_native_value(self, value: float) -> None:
         """Write the external setpoint to the gateway."""
+        _require_finite(value)
         await self._async_write(
             self.coordinator.device.controls.async_write_external_setpoint(value)
         )
@@ -132,6 +145,12 @@ class ComfoConnectProBoostDurationNumber(ComfoConnectProEntity, RestoreNumber):
 
     @property
     @override
+    def available(self) -> bool:
+        """Return True, because Home Assistant keeps the value."""
+        return True
+
+    @property
+    @override
     def native_value(self) -> int:
         """Return the boost duration."""
         return self.coordinator.boost_duration
@@ -139,6 +158,7 @@ class ComfoConnectProBoostDurationNumber(ComfoConnectProEntity, RestoreNumber):
     @override
     async def async_set_native_value(self, value: float) -> None:
         """Keep the boost duration for the next boost."""
+        _require_finite(value)
         # The service checks only the range, so round a fraction to whole seconds
         self.coordinator.boost_duration = round(value)
         self.async_write_ha_state()

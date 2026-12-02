@@ -223,6 +223,9 @@
     "no_ventilation_unit": {
       "message": "The ComfoConnect PRO does not reach a supported ventilation unit (connection state {state})"
     },
+    "not_a_number": {
+      "message": "The value must be a finite number"
+    },
     "write_failed": {
       "message": "Could not write to the ComfoConnect PRO"
     }

@@ -29,7 +29,7 @@
     'object_id_base': 'Boost duration',
     'options': dict({
     }),
-    'original_device_class': <NumberDeviceClass.DURATION: 'duration'>,
+    'original_device_class': None,
     'original_icon': None,
     'original_name': 'Boost duration',
     'platform': 'comfoconnect_modbus',
@@ -44,7 +44,6 @@
 # name: test_numbers[number.comfoair_boost_duration-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'duration',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'ComfoAir Boost duration',
       <NumberEntityCapabilityAttribute.MAX: 'max'>: 65534,
       <NumberEntityCapabilityAttribute.MIN: 'min'>: 60,
