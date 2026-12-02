@@ -2,37 +2,47 @@ name: Tests
 
 on:
   push:
-    branches:
-      - "main"
   pull_request:
-    branches:
-      - "main"
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   pytest:
-    name: "Pytest"
-    runs-on: "ubuntu-latest"
+    name: Pytest (Home Assistant ${{ matrix.homeassistant }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The minimum version must match homeassistant in hacs.json
+          - homeassistant: minimum
+            requirements: requirements_test_min.txt
+          - homeassistant: latest
+            requirements: requirements_test.txt
     steps:
-      - name: Checkout the repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: "pip"
+          cache: pip
           cache-dependency-path: |
-            requirements_common.txt
-            requirements_test.txt
+            requirements_test_common.txt
+            ${{ matrix.requirements }}
 
-      - name: Install requirements
-        run: |
-          python3 -m pip install -r requirements_common.txt
-          python3 -m pip install -r requirements_test.txt
+      - name: Install the requirements
+        env:
+          REQUIREMENTS: ${{ matrix.requirements }}
+        run: python3 -m pip install -r "$REQUIREMENTS"
 
       - name: Run the tests
-        run: python3 -m pytest
+        run: >-
+          python3 -m pytest
+          --cov=custom_components.comfoconnect_modbus
+          --cov-report=term-missing
+          --cov-fail-under=100

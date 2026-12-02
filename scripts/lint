@@ -6,3 +6,6 @@ cd "$(dirname "$0")/.."
 
 ruff format .
 ruff check . --fix
+mypy custom_components scripts
+python3 scripts/check_translations.py
+python3 scripts/check_quality_scale.py
