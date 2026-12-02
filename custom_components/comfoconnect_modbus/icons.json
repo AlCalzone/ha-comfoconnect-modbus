@@ -1,5 +1,10 @@
 {
   "entity": {
+    "button": {
+      "reset_errors": {
+        "default": "mdi:alert-remove-outline"
+      }
+    },
     "fan": {
       "ventilation": {
         "default": "mdi:fan",
