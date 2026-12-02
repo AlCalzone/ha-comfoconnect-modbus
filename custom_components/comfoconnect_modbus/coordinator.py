@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import DOMAIN, MANUFACTURER, MODEL, SCAN_INTERVAL
+from .const import BOOST_DURATION, DOMAIN, MANUFACTURER, MODEL, SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,6 +31,10 @@ class ComfoConnectProDataUpdateCoordinator(DataUpdateCoordinator[UpdateReport]):
 
     config_entry: ComfoConnectProConfigEntry
     device: ComfoConnectPro
+    # `boost_duration` is the boost length the fan writes before each boost, in
+    # seconds. Home Assistant keeps it because the gateway reads back only the
+    # time left on a running boost.
+    boost_duration: int = BOOST_DURATION
 
     def __init__(
         self,

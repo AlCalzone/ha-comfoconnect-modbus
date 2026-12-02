@@ -15,8 +15,12 @@ SCAN_INTERVAL = 30
 # `WRITE_SETTLE_TIME` is how long to wait for the unit to show a write, in seconds.
 # Coils follow in under 0.5 s and the preset register in about 2 s.
 WRITE_SETTLE_TIME = 3
-# `BOOST_DURATION` is the boost length the fan writes before each boost, in seconds
+# `BOOST_DURATION` is the default boost length, in seconds
 BOOST_DURATION = 1800
+# `BOOST_DURATION_MIN` and `BOOST_DURATION_MAX` bound the boost length, in seconds.
+# The gateway reads 65535 as 24 hours, so the maximum stays below it.
+BOOST_DURATION_MIN = 60
+BOOST_DURATION_MAX = 65534
 
 # `BAUDRATES` lists the baud rates that the gateway's Protocols and services page offers
 BAUDRATES = (

@@ -14,6 +14,11 @@
         }
       }
     },
+    "number": {
+      "boost_duration": {
+        "default": "mdi:timer-outline"
+      }
+    },
     "select": {
       "temperature_profile": {
         "default": "mdi:thermometer"
