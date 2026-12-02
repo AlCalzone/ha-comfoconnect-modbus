@@ -69,6 +69,7 @@ async def test_diagnostics_redact_the_serial_port(
     result = await get_diagnostics_for_config_entry(hass, hass_client, entry)
 
     assert result["entry_data"][CONF_DEVICE] == "**REDACTED**"
+    # The adapter's serial number appears nowhere
     assert "A10K5XYZ" not in json.dumps(result)
 
 
@@ -78,15 +79,19 @@ async def test_diagnostics_read_error(
     init_integration: MockConfigEntry,
     mock_unit: MockModbusUnit,
 ) -> None:
-    """Test that diagnostics name a failed raw read and still return the rest."""
+    """Test that diagnostics name each failed raw read and still return the rest."""
     mock_unit.fail_requests(ModbusTimeoutError())
 
     result = await get_diagnostics_for_config_entry(hass, hass_client, init_integration)
 
-    assert result["read_error"] == "ModbusTimeoutError"
-    assert result["raw"] is None
-    # The state from the last poll stays
-    assert result["active_alarms"] == ["FILTER_WARNING_FLAG"]
+    # Every component's raw read timed out
+    assert result["raw_errors"] == {
+        name: {"type": "ModbusTimeoutError"}
+        for name in ("status", "sensors", "controls")
+    }
+    assert result["raw"] == {}
+    # The decoded values from the last poll stay
+    assert result["last_poll"]["active_alarms"] == ["FILTER_WARNING_FLAG"]
 
 
 async def test_diagnostics_failed_component(
@@ -96,8 +101,8 @@ async def test_diagnostics_failed_component(
     init_integration: MockConfigEntry,
     mock_unit: MockModbusUnit,
 ) -> None:
-    """Test that diagnostics name the components the last poll failed to read."""
-    # Airflow, the first register of the sensor block
+    """Test that diagnostics name the component that failed and keep the others."""
+    # Input register 0x0007 holds the airflow, the first entry of the sensor block
     mock_unit.fail_read(
         address(0x0007), IllegalDataAddressError(), register_type="input"
     )
@@ -105,9 +110,17 @@ async def test_diagnostics_failed_component(
 
     result = await get_diagnostics_for_config_entry(hass, hass_client, init_integration)
 
-    assert result["last_update_failed"] == {"sensors": "IllegalDataAddressError"}
+    refused = {
+        "type": "IllegalDataAddressError",
+        "exception_code": 2,
+        "block": {"space": "input", "address": "0x0007", "count": 20},
+    }
+    assert result["last_poll"]["failed_components"] == {"sensors": refused}
     # The other components still read, so the poll counts as a success
     assert result["last_update_success"] is True
+    assert result["raw_errors"] == {"sensors": refused}
+    # The raw read keeps the components that read
+    assert set(result["raw"]) == {"status", "controls"}
 
 
 async def test_diagnostics_unlisted_alarm(
@@ -123,7 +136,8 @@ async def test_diagnostics_unlisted_alarm(
 
     result = await get_diagnostics_for_config_entry(hass, hass_client, init_integration)
 
-    assert result["active_alarms"] == ["FILTER_WARNING_FLAG", 999]
+    # The manual lists no alarm 999, so it shows as its code
+    assert result["last_poll"]["active_alarms"] == ["FILTER_WARNING_FLAG", 999]
 
 
 async def test_diagnostics_with_the_link_down(
@@ -140,3 +154,9 @@ async def test_diagnostics_with_the_link_down(
     result = await get_diagnostics_for_config_entry(hass, hass_client, init_integration)
 
     assert result["last_update_success"] is False
+    # The coordinator wraps the timeout in its own error
+    assert result["last_exception"] == {
+        "type": "UpdateFailed",
+        "translation_key": "modbus_error",
+        "cause": "ModbusTimeoutError",
+    }

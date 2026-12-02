@@ -50,7 +50,7 @@ The integration polls the gateway every 30 seconds.
 
 ## Reporting problems
 
-Open an [issue](https://github.com/AlCalzone/ha-comfoconnect-modbus/issues) and attach the diagnostics: on the integration's page, open the menu of the entry and choose **Download diagnostics**. They hold the decoded state and every raw register the integration reads. The host and the serial port are redacted.
+Open an [issue](https://github.com/AlCalzone/ha-comfoconnect-modbus/issues) and attach the diagnostics: on the integration's page, open the menu of the entry and choose **Download diagnostics**. They hold the values from the last poll and a new raw read of every register block the integration polls. The host and the serial port are redacted.
 
 To see what the integration does, turn on debug logging:
 
