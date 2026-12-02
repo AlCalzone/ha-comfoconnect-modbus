@@ -31,9 +31,10 @@ from custom_components.comfoconnect_modbus.const import (
     CONF_UNIT_ID,
     DOMAIN,
     SCAN_INTERVAL,
+    TYPE_SERIAL,
 )
 from homeassistant.components.modbus import async_get_temporary_unit
-from homeassistant.config_entries import ConfigEntryState, ConfigFlowResult
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState, ConfigFlowResult
 from homeassistant.const import CONF_DEVICE, CONF_HOST, STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -613,3 +614,110 @@ async def test_relink_over_tcp_keeps_the_entry_loaded(hass: HomeAssistant) -> No
     # Two TCP endpoints never share a port, so the entry keeps its link
     assert states == [ConfigEntryState.LOADED]
     assert entry.data[CONF_HOST] == "192.168.1.101"
+
+
+BY_ID = "/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A10K5XYZ-if00-port0"
+
+
+def _patch_by_id_alias() -> _patch[MagicMock]:
+    """Patch path resolution so `BY_ID` leads to /dev/ttyUSB0."""
+    return patch(
+        "custom_components.comfoconnect_modbus.config_flow.os.path.realpath",
+        side_effect=lambda path: "/dev/ttyUSB0" if path == BY_ID else path,
+    )
+
+
+async def _add_serial(
+    hass: HomeAssistant, user_input: dict[str, Any]
+) -> ConfigFlowResult:
+    """Add a gateway on the serial link settings in ``user_input``."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": TYPE_SERIAL}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return result
+
+
+@pytest.mark.usefixtures("connection_class")
+async def test_alias_of_another_entrys_link_is_a_duplicate(
+    hass: HomeAssistant,
+) -> None:
+    """Test that a by-id alias of a configured port and unit ID aborts."""
+    _, second = await _set_up(
+        hass, MOCK_SERIAL_ENTRY_DATA, {**MOCK_SERIAL_ENTRY_DATA, CONF_UNIT_ID: 2}
+    )
+    # Unit ID 1 on the alias is the first entry's gateway
+    user_input = {**MOCK_SERIAL_INPUT, CONF_DEVICE: BY_ID}
+
+    with _patch_by_id_alias():
+        reconfigured = await _reconfigure_serial(hass, second, user_input)
+        added = await _add_serial(hass, user_input)
+
+    assert reconfigured["reason"] == "already_configured"
+    assert added["reason"] == "already_configured"
+    assert second.data == {**MOCK_SERIAL_ENTRY_DATA, CONF_UNIT_ID: 2}
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 2
+
+
+async def test_alias_of_a_port_held_with_other_line_settings(
+    hass: HomeAssistant, connection_class: MagicMock
+) -> None:
+    """Test that a by-id alias can't open a held port with other line settings."""
+    first, second = await _set_up(
+        hass, MOCK_SERIAL_ENTRY_DATA, {**MOCK_SERIAL_ENTRY_DATA, CONF_UNIT_ID: 2}
+    )
+    alias = {**MOCK_SERIAL_INPUT, CONF_DEVICE: BY_ID, CONF_BAUDRATE: "9600"}
+
+    with _patch_by_id_alias():
+        reconfigured = await _reconfigure_serial(
+            hass, second, {**alias, CONF_UNIT_ID: 2}
+        )
+        added = await _add_serial(hass, {**alias, CONF_UNIT_ID: 3})
+
+    for result in (reconfigured, added):
+        assert result["errors"] == {"base": "link_in_use"}
+        assert result["description_placeholders"] == {"endpoint": BY_ID}
+    # The first entry still holds the port, so nothing was unloaded or probed
+    assert first.state is ConfigEntryState.LOADED
+    assert second.state is ConfigEntryState.LOADED
+    assert second.data == {**MOCK_SERIAL_ENTRY_DATA, CONF_UNIT_ID: 2}
+    connection_class.assert_called_once()
+
+
+@pytest.mark.usefixtures("connection_class")
+@pytest.mark.parametrize(
+    ("load_peer", "baudrate"),
+    [
+        # The same line settings can share the port
+        pytest.param(True, "19200", id="same_line_settings"),
+        # An entry that isn't loaded holds no port
+        pytest.param(False, "9600", id="peer_not_loaded"),
+    ],
+)
+async def test_alias_of_a_port_that_can_be_shared(
+    hass: HomeAssistant, load_peer: bool, baudrate: str
+) -> None:
+    """Test that a by-id alias may reach a port no entry holds differently."""
+    peer = MockConfigEntry(domain=DOMAIN, data=MOCK_SERIAL_ENTRY_DATA)
+    peer.add_to_hass(hass)
+    if load_peer:
+        assert await hass.config_entries.async_setup(peer.entry_id)
+    user_input = {
+        **MOCK_SERIAL_INPUT,
+        CONF_DEVICE: BY_ID,
+        CONF_BAUDRATE: baudrate,
+        CONF_UNIT_ID: 2,
+    }
+
+    with _patch_by_id_alias():
+        result = await _add_serial(hass, user_input)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    # The entry keeps the path as entered
+    assert result["data"][CONF_DEVICE] == BY_ID

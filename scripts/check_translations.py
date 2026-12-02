@@ -212,6 +212,8 @@ def check_source(checker: Checker, path: Path) -> None:
             # Without `reason`, a reconfigure flow aborts with reconfigure_successful
             done_reason = _string(_keyword(node, "reason")) or "reconfigure_successful"
             checker.require(f"config.abort.{done_reason}", where=where)
+        if name == "AbortFlow" and node.args and (reason := _string(node.args[0])):
+            checker.require(f"config.abort.{reason}", where=where)
         if name == "async_abort" and (reason := _string(_keyword(node, "reason"))):
             checker.require(f"config.abort.{reason}", where=where)
         if not (translation_key := _string(_keyword(node, "translation_key"))):

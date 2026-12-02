@@ -1,6 +1,6 @@
 """Config flow for Zehnder ComfoConnect PRO gateways."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 import logging
 import os
 from typing import Any, override
@@ -15,6 +15,7 @@ import probatio
 
 from homeassistant.components.modbus import async_get_temporary_unit
 from homeassistant.config_entries import (
+    SOURCE_RECONFIGURE,
     ConfigEntry,
     ConfigEntryState,
     ConfigFlow,
@@ -22,6 +23,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_PORT, CONF_TYPE
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
     NumberSelector,
@@ -123,16 +125,19 @@ def _link_data(connection_type: str, user_input: Mapping[str, Any]) -> dict[str,
     return data
 
 
-def _link_identity(data: Mapping[str, Any]) -> dict[str, Any]:
+def _link_identity(data: Mapping[str, Any], ports: Mapping[str, str]) -> dict[str, Any]:
     """Return the entry data that identifies a gateway, for duplicate checks.
 
-    A TCP gateway may answer on any unit ID, so the unit ID counts only for RTU.
+    ``ports`` maps each serial path to the port it resolves to. A TCP gateway
+    may answer on any unit ID, so the unit ID counts only for RTU.
     """
     if data[CONF_TYPE] == TYPE_SERIAL:
-        keys: tuple[str, ...] = (CONF_TYPE, CONF_DEVICE, CONF_UNIT_ID)
-    else:
-        keys = (CONF_TYPE, CONF_HOST, CONF_PORT)
-    return {key: data[key] for key in keys}
+        return {
+            CONF_TYPE: TYPE_SERIAL,
+            CONF_DEVICE: ports[data[CONF_DEVICE]],
+            CONF_UNIT_ID: data[CONF_UNIT_ID],
+        }
+    return {key: data[key] for key in (CONF_TYPE, CONF_HOST, CONF_PORT)}
 
 
 async def _async_probe(hass: HomeAssistant, data: Mapping[str, Any]) -> None:
@@ -182,11 +187,13 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             data = _link_data(connection_type, user_input)
             # The gateway has no serial number, so the link settings identify it
-            self._async_abort_entries_match(_link_identity(data))
-            errors, description_placeholders = await self._async_validate(data)
+            await self._async_abort_if_configured(data)
+            errors, description_placeholders = await self._async_check_port(data)
+            if not errors:
+                errors, description_placeholders = await self._async_validate(data)
             if not errors:
                 # Check again because another flow may have added the gateway during the probe
-                self._async_abort_entries_match(_link_identity(data))
+                await self._async_abort_if_configured(data)
                 return self.async_create_entry(title=DEFAULT_NAME, data=data)
 
         return self.async_show_form(
@@ -236,18 +243,20 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
         description_placeholders: dict[str, str] = {}
         if user_input is not None:
             data = _link_data(connection_type, user_input)
-            self._async_abort_entries_match(_link_identity(data))
-            released = await self._async_release_link(entry, data)
-            try:
-                errors, description_placeholders = await self._async_validate(data)
-                if not errors:
-                    self._async_abort_entries_match(_link_identity(data))
-                    return self.async_update_reload_and_abort(entry, data=data)
-            finally:
-                # Set the entry back up on its old settings. Skip it when the
-                # update already reloads it, or something else set it up.
-                if released and entry.state is ConfigEntryState.NOT_LOADED:
-                    await self.hass.config_entries.async_setup(entry.entry_id)
+            await self._async_abort_if_configured(data)
+            errors, description_placeholders = await self._async_check_port(data)
+            if not errors:
+                released = await self._async_release_link(entry, data)
+                try:
+                    errors, description_placeholders = await self._async_validate(data)
+                    if not errors:
+                        await self._async_abort_if_configured(data)
+                        return self.async_update_reload_and_abort(entry, data=data)
+                finally:
+                    # Set the entry back up on its old settings. Skip it when the
+                    # update already reloads it, or something else set it up.
+                    if released and entry.state is ConfigEntryState.NOT_LOADED:
+                        await self.hass.config_entries.async_setup(entry.entry_id)
         elif entry.data[CONF_TYPE] == connection_type:
             user_input = dict(entry.data)
 
@@ -271,34 +280,61 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
         # while the entry holds it. A serial port must not be opened twice.
         # An entry waiting to retry its setup is unloaded too, so the retry
         # can't take the port during the probe.
-        current = create_modbus_params(entry.data)
-        new = create_modbus_params(data)
         if (
             entry.state not in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY)
-            or new == current
-            or not await self._async_same_port(current, new)
+            or create_modbus_params(data) == create_modbus_params(entry.data)
+            or not await self._async_same_port(entry.data, data)
         ):
             return False
         return await self.hass.config_entries.async_unload(entry.entry_id)
 
+    def _other_entries(self) -> list[ConfigEntry]:
+        """Return the entries besides the one this flow reconfigures."""
+        entries = self._async_current_entries(include_ignore=False)
+        if self.source != SOURCE_RECONFIGURE:
+            return entries
+        entry_id = self._get_reconfigure_entry().entry_id
+        return [entry for entry in entries if entry.entry_id != entry_id]
+
+    async def _async_ports(self, datas: Iterable[Mapping[str, Any]]) -> dict[str, str]:
+        """Map the serial path of each entry data to the port it resolves to."""
+        paths = {data[CONF_DEVICE] for data in datas if data[CONF_TYPE] == TYPE_SERIAL}
+        # Resolve links such as /dev/serial/by-id to the device they name
+        return await self.hass.async_add_executor_job(_real_paths, paths)
+
+    async def _async_abort_if_configured(self, data: Mapping[str, Any]) -> None:
+        """Abort if another entry reaches the same gateway."""
+        others = self._other_entries()
+        ports = await self._async_ports([data, *(entry.data for entry in others)])
+        identity = _link_identity(data, ports)
+        if any(_link_identity(entry.data, ports) == identity for entry in others):
+            raise AbortFlow("already_configured")
+
     async def _async_same_port(
-        self,
-        current: ModbusSerialParams | ModbusTcpParams,
-        new: ModbusSerialParams | ModbusTcpParams,
+        self, current: Mapping[str, Any], new: Mapping[str, Any]
     ) -> bool:
-        """Return whether both link settings open the same serial port."""
+        """Return whether both entry data open the same serial port."""
         # A TCP endpoint has no line settings to differ in, so only a serial
         # port can be held with other settings
-        if not (
-            isinstance(current, ModbusSerialParams)
-            and isinstance(new, ModbusSerialParams)
-        ):
+        if current[CONF_TYPE] != TYPE_SERIAL or new[CONF_TYPE] != TYPE_SERIAL:
             return False
-        # Resolve links such as /dev/serial/by-id to the device they name
-        paths = await self.hass.async_add_executor_job(
-            _real_paths, current.device, new.device
-        )
-        return paths[0] == paths[1]
+        ports = await self._async_ports([current, new])
+        return ports[current[CONF_DEVICE]] == ports[new[CONF_DEVICE]]
+
+    async def _async_check_port(
+        self, data: Mapping[str, Any]
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        """Return an error if another loaded entry holds the port differently."""
+        # Core pools connections by the literal path, so it can't refuse a
+        # second path to the same port by itself
+        for entry in self._other_entries():
+            if (
+                entry.state is ConfigEntryState.LOADED
+                and await self._async_same_port(entry.data, data)
+                and _line_settings(entry.data) != _line_settings(data)
+            ):
+                return {"base": "link_in_use"}, {"endpoint": data[CONF_DEVICE]}
+        return {}, {}
 
     async def _async_validate(
         self, data: dict[str, Any]
@@ -329,9 +365,14 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
         return {}, {}
 
 
-def _real_paths(*paths: str) -> list[str]:
-    """Return each path with its links resolved."""
-    return [os.path.realpath(path) for path in paths]
+def _real_paths(paths: Iterable[str]) -> dict[str, str]:
+    """Map each path to itself with its links resolved."""
+    return {path: os.path.realpath(path) for path in paths}
+
+
+def _line_settings(data: Mapping[str, Any]) -> tuple[int, str]:
+    """Return the baud rate and parity of serial entry data."""
+    return data[CONF_BAUDRATE], data[CONF_PARITY]
 
 
 def _tcp_endpoint(data: Mapping[str, Any]) -> str:
