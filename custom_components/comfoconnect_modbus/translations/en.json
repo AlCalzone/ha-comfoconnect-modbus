@@ -205,6 +205,11 @@
       "supply_temperature": {
         "name": "Supply air temperature"
       }
+    },
+    "switch": {
+      "comfocool": {
+        "name": "ComfoCool"
+      }
     }
   },
   "exceptions": {

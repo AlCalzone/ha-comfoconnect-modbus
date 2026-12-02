@@ -37,6 +37,14 @@
       "filter_days_remaining": {
         "default": "mdi:air-filter"
       }
+    },
+    "switch": {
+      "comfocool": {
+        "default": "mdi:snowflake",
+        "state": {
+          "off": "mdi:snowflake-off"
+        }
+      }
     }
   }
 }
