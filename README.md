@@ -198,6 +198,7 @@ All entities become unavailable when every group fails, when the link to the gat
 
 - The ventilation unit can't be turned off or put into standby over Modbus.
 - The gateway can't tell whether a ComfoCool or a ComfoHood is fitted. The **ComfoCool** switch reads on without one.
+- The ComfoCool and ComfoHood support follows the gateway's register map. It is not tested on real hardware.
 - The integration tells gateways apart by their UUID. It can read the UUID only over UDP port 56747. Without the UUID, a Modbus TCP gateway is known by host and port. A Modbus RTU gateway is always known by serial port and unit ID. The same gateway added once by IP address and once by hostname then shows up twice.
 - Two gateways behind one Modbus TCP-to-RTU converter, on different unit IDs, can't both be added. The integration knows a gateway without a UUID by host and port only.
 - Discovery finds only gateways on the network.
