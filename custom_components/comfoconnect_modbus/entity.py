@@ -31,6 +31,7 @@ class ComfoConnectProEntity(CoordinatorEntity[ComfoConnectProDataUpdateCoordinat
     _attr_has_entity_name = True
     entity_description: ComfoConnectProEntityDescription
     _unsub_refresh: Callable[[], None] | None = None
+    _removed = False
 
     def __init__(
         self,
@@ -57,6 +58,7 @@ class ComfoConnectProEntity(CoordinatorEntity[ComfoConnectProDataUpdateCoordinat
     async def async_will_remove_from_hass(self) -> None:
         """Cancel a pending refresh."""
         await super().async_will_remove_from_hass()
+        self._removed = True
         if self._unsub_refresh is not None:
             self._unsub_refresh()
             self._unsub_refresh = None
@@ -64,6 +66,10 @@ class ComfoConnectProEntity(CoordinatorEntity[ComfoConnectProDataUpdateCoordinat
     @callback
     def _async_schedule_refresh(self) -> None:
         """Request a refresh once the unit had time to show a write."""
+        # The refresh timer must not outlive the entity, because a write can
+        # finish after removal
+        if self._removed:
+            return
         if self._unsub_refresh is not None:
             self._unsub_refresh()
 

@@ -1,8 +1,11 @@
 """Tests for the Zehnder ComfoConnect PRO fan platform."""
 
+import asyncio
 from datetime import timedelta
 from typing import Any
+from unittest.mock import patch
 
+from comfoconnect_pro_modbus.controls import Controls
 from comfoconnect_pro_modbus.model import address
 from freezegun.api import FrozenDateTimeFactory
 from modbus_connection import IllegalDataValueError
@@ -385,6 +388,30 @@ async def test_unload_cancels_the_refresh_after_a_write(
     await hass.config_entries.async_unload(init_integration.entry_id)
 
     # The test fails at teardown if the refresh is still scheduled
+    assert init_integration.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_write_finishing_after_unload_schedules_no_refresh(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """Test that a write still running at unload schedules no refresh."""
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def _slow_write(_controls: Controls, _on: bool) -> None:
+        started.set()
+        await release.wait()
+
+    with patch.object(Controls, "async_write_away_function", _slow_write):
+        task = hass.async_create_task(
+            _call(hass, SERVICE_SET_PRESET_MODE, {ATTR_PRESET_MODE: "away"})
+        )
+        await started.wait()
+        await hass.config_entries.async_unload(init_integration.entry_id)
+        release.set()
+        await task
+
+    # The test fails at teardown if the write scheduled a refresh
     assert init_integration.state is ConfigEntryState.NOT_LOADED
 
 
