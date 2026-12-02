@@ -28,7 +28,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from . import INPUT, MOCK_SERIAL_ENTRY_DATA, seed, seed_gateway
 
@@ -59,6 +59,23 @@ async def test_setup_and_unload(
 
     await hass.config_entries.async_unload(init_integration.entry_id)
     assert init_integration.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_setup_adds_every_platform(
+    entity_registry: er.EntityRegistry, init_integration: MockConfigEntry
+) -> None:
+    """Test that setup adds the entities of every platform."""
+    entries = er.async_entries_for_config_entry(
+        entity_registry, init_integration.entry_id
+    )
+
+    assert {entry.domain for entry in entries} == {
+        Platform.FAN,
+        Platform.NUMBER,
+        Platform.SELECT,
+        Platform.SENSOR,
+        Platform.SWITCH,
+    }
 
 
 @pytest.mark.parametrize("platforms", [[]])
