@@ -1,13 +1,13 @@
 {
   "config": {
     "abort": {
-      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]"
+      "already_configured": "Device is already configured"
     },
     "error": {
-      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
+      "cannot_connect": "Failed to connect",
       "no_path_to_unit": "The gateway answered, but it has no path to a ventilation unit. Check the ComfoNet cable.",
       "no_ventilation_unit": "The gateway answered, but it does not reach a ComfoAir Q or Flex ventilation unit (connection state {state}). Check the ComfoNet cable and the unit's firmware.",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
+      "unknown": "Unexpected error"
     },
     "step": {
       "serial": {
@@ -15,20 +15,20 @@
           "baudrate": "Baud rate",
           "device": "Serial port",
           "parity": "Parity",
-          "unit_id": "[%key:component::comfoconnect_modbus::config::step::tcp::data::unit_id%]"
+          "unit_id": "Modbus unit ID"
         },
         "data_description": {
           "baudrate": "The baud rate set on the gateway's Protocols and services page.",
           "device": "The serial port wired to the gateway's RS-485 terminals A and B. Ports shared over the network by a serial proxy, such as an ESPHome device, are listed here alongside the local ones.",
           "parity": "The parity set on the gateway. The default is even. Without parity, the gateway uses 2 stop bits.",
-          "unit_id": "[%key:component::comfoconnect_modbus::config::step::tcp::data_description::unit_id%]"
+          "unit_id": "The Modbus unit ID set on the gateway's Protocols and services page. The default is 1."
         },
         "description": "Set up a ComfoConnect PRO wired to a serial port over RS-485. Select Modbus RTU on the gateway's Protocols and services page first."
       },
       "tcp": {
         "data": {
-          "host": "[%key:common::config_flow::data::host%]",
-          "port": "[%key:common::config_flow::data::port%]",
+          "host": "Host",
+          "port": "Port",
           "unit_id": "Modbus unit ID"
         },
         "data_description": {

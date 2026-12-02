@@ -19,7 +19,7 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from syrupy.assertion import SnapshotAssertion
 
-from homeassistant.components.comfoconnect_modbus.const import (
+from custom_components.comfoconnect_modbus.const import (
     CONF_UNIT_ID,
     DOMAIN,
     SCAN_INTERVAL,
@@ -244,7 +244,7 @@ async def test_setup_fails_when_the_link_is_held_with_other_settings(
         "params": "port 502",
     }
     with patch(
-        "homeassistant.components.comfoconnect_modbus.async_get_unit",
+        "custom_components.comfoconnect_modbus.async_get_unit",
         side_effect=HomeAssistantError(
             translation_domain="modbus",
             translation_key="device_in_use",

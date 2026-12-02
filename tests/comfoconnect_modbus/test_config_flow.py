@@ -16,8 +16,7 @@ from modbus_connection.mock import MockModbusConnection, MockModbusUnit
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, get_schema_suggested_value
 
-from homeassistant import config_entries
-from homeassistant.components.comfoconnect_modbus.const import (
+from custom_components.comfoconnect_modbus.const import (
     CONF_BAUDRATE,
     CONF_PARITY,
     CONF_UNIT_ID,
@@ -26,6 +25,7 @@ from homeassistant.components.comfoconnect_modbus.const import (
     TYPE_SERIAL,
     TYPE_TCP,
 )
+from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -54,7 +54,7 @@ def _patch_temporary_unit(connection: MockModbusConnection) -> _patch[AsyncMock]
         yield connection.for_unit(unit_id)
 
     return patch(
-        "homeassistant.components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
+        "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
         side_effect=_get_temporary_unit,
     )
 
@@ -168,7 +168,7 @@ async def test_user_step_probe_error(
     flow_id = await _start_flow(hass, TYPE_TCP)
 
     with patch(
-        "homeassistant.components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
+        "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
         return_value=_RaisingTemporaryUnit(error),
     ):
         result = await hass.config_entries.flow.async_configure(flow_id, MOCK_TCP_INPUT)
@@ -193,7 +193,7 @@ async def test_serial_step_error_suggests_the_baud_rate_option(
     flow_id = await _start_flow(hass, TYPE_SERIAL)
 
     with patch(
-        "homeassistant.components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
+        "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
         return_value=_RaisingTemporaryUnit(ModbusTimeoutError("timed out")),
     ):
         result = await hass.config_entries.flow.async_configure(
@@ -306,7 +306,7 @@ async def test_user_step_gateway_added_during_the_probe(
         yield connection.for_unit(unit_id)
 
     with patch(
-        "homeassistant.components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
+        "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
         side_effect=_get_temporary_unit,
     ):
         result = await hass.config_entries.flow.async_configure(flow_id, MOCK_TCP_INPUT)

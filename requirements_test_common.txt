@@ -1,0 +1,3 @@
+# Test requirements shared by every Home Assistant version under test
+comfoconnect-pro-modbus==0.1.0
+pytest-cov==7.1.0

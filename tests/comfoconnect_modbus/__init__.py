@@ -6,7 +6,7 @@ from comfoconnect_pro_modbus.model import address
 from modbus_connection.mock import MockModbusUnit
 from pytest_homeassistant.common import MockConfigEntry
 
-from homeassistant.components.comfoconnect_modbus.const import (
+from custom_components.comfoconnect_modbus.const import (
     CONF_BAUDRATE,
     CONF_PARITY,
     CONF_UNIT_ID,
@@ -91,6 +91,6 @@ async def setup_integration(
 ) -> None:
     """Set up the integration with ``platforms``, for a test that seeds first."""
     entry.add_to_hass(hass)
-    with patch("homeassistant.components.comfoconnect_modbus.PLATFORMS", platforms):
+    with patch("custom_components.comfoconnect_modbus.PLATFORMS", platforms):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done(wait_background_tasks=True)

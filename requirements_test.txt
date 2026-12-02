@@ -1,9 +1,11 @@
--r requirements_common.txt
-pytest-homeassistant-custom-component==0.13.372
-# The requirements of Home Assistant's modbus and usb integrations, which the
-# homeassistant package does not install.
+# Tests against the latest Home Assistant release
+-r requirements_test_common.txt
+pytest-homeassistant==2026.11.3
+# The requirements of Home Assistant's modbus, usb and hassio integrations in
+# that release, which the homeassistant package does not install
+aiohasupervisor==0.8.1
 aiousbwatcher==1.1.2
-modbus-connection[tmodbus]==4.12.4
+modbus-connection[tmodbus]==4.12.8
 pymodbus==3.13.1
-serialx==1.11.0
-tmodbus==0.6.2
+serialx==1.15.1
+tmodbus==1.1.0
