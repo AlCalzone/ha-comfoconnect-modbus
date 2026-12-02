@@ -2,7 +2,10 @@
   "config": {
     "abort": {
       "already_configured": "Device is already configured",
-      "reconfigure_successful": "Re-configuration was successful"
+      "cannot_connect": "Failed to connect",
+      "modbus_tcp_disabled": "The gateway does not answer on the Modbus TCP port. Select Modbus TCP on the gateway's Protocols and services page, then add the integration again.",
+      "reconfigure_successful": "Re-configuration was successful",
+      "wrong_gateway": "This host is another ComfoConnect PRO. Enter the address of the gateway this entry was set up for, or add the other gateway as a new entry."
     },
     "error": {
       "cannot_connect": "Failed to connect",
@@ -13,6 +16,9 @@
       "unknown": "Unexpected error"
     },
     "step": {
+      "discovery_confirm": {
+        "description": "Set up the ComfoConnect PRO at {host}? Home Assistant connects over Modbus TCP on port 502 with unit ID 1. If the gateway uses other settings, change them later with Reconfigure."
+      },
       "reconfigure": {
         "description": "Choose how Home Assistant reaches this gateway now.",
         "menu_options": {

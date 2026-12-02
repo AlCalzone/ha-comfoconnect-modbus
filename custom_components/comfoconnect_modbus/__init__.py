@@ -1,18 +1,23 @@
 """Integrate Zehnder ventilation units through a ComfoConnect PRO gateway."""
 
+import logging
+
 from comfoconnect_pro_modbus import ComfoConnectPro
 
 from homeassistant.components.modbus import async_get_unit
-from homeassistant.const import Platform
+from homeassistant.const import CONF_HOST, CONF_TYPE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
 
+from . import lan_discovery
 from .config_flow import create_modbus_params
-from .const import CONF_UNIT_ID
+from .const import CONF_UNIT_ID, DOMAIN, TYPE_TCP
 from .coordinator import (
     ComfoConnectProConfigEntry,
     ComfoConnectProDataUpdateCoordinator,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -44,6 +49,8 @@ async def async_setup_entry(
     )
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    if entry.unique_id is None and entry.data[CONF_TYPE] == TYPE_TCP:
+        await _async_set_unique_id(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -53,3 +60,20 @@ async def async_unload_entry(
 ) -> None:
     """Unload a config entry."""
     await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)
+
+
+async def _async_set_unique_id(
+    hass: HomeAssistant, entry: ComfoConnectProConfigEntry
+) -> None:
+    """Make the gateway's UUID the unique ID of an entry that has none."""
+    uuid = await lan_discovery.async_get_gateway_uuid(entry.data[CONF_HOST])
+    if uuid is None:
+        return
+    if hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, uuid):
+        _LOGGER.warning(
+            "Another entry already has the ComfoConnect PRO at %s. "
+            "Remove one of the two entries",
+            entry.data[CONF_HOST],
+        )
+        return
+    hass.config_entries.async_update_entry(entry, unique_id=uuid)

@@ -22,7 +22,13 @@ The integration is not in the Marketplace catalog yet. Add this repository as a 
 
 The integration checks that the gateway reaches a supported ventilation unit before it creates the entry.
 
-To change the host, the port, the serial settings or the unit ID later, open the integration's entry and choose **Reconfigure**. You can also switch between Modbus TCP and Modbus RTU there. The integration checks the new settings the same way before it saves them, and keeps the old ones if the check fails. Two gateways on one RS-485 bus must use the same baud rate and parity, so change the line settings of the gateway that is alone on its port, or remove the other entry first.
+### Discovery
+
+Home Assistant finds a ComfoConnect PRO on the network by itself and offers it under **Settings** > **Devices & services** > **Discovered**. The gateway is found through its hostname `comfoconnectpro` and its network module's MAC prefix. A discovered gateway is offered only while **Modbus TCP** is selected on its **Protocols and services** page. It is added with port 502 and unit ID 1. If you changed the unit ID on the gateway, set it with **Reconfigure** afterwards.
+
+The integration asks a gateway on the network for its UUID over UDP port 56747, the port of the ComfoConnect LAN C discovery. The UUID lets it recognize a gateway it already knows, also under another IP address or hostname. When a known gateway gets a new IP address, discovery updates the entry. A firewall between Home Assistant and the gateway must let UDP port 56747 through. Otherwise no gateway shows up under **Discovered**. Setup by hand still works, but the integration then can't recognize the same gateway under another address. Gateways wired over RS-485 are never discovered.
+
+To change the host, the port, the serial settings or the unit ID later, open the integration's entry and choose **Reconfigure**. You can also switch between Modbus TCP and Modbus RTU there. The integration checks the new settings the same way before it saves them, and keeps the old ones if the check fails. It also refuses a host that answers with the UUID of another gateway. Two gateways on one RS-485 bus must use the same baud rate and parity, so change the line settings of the gateway that is alone on its port, or remove the other entry first.
 
 ## What you get
 

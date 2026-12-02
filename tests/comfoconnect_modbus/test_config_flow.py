@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, _patch, patch
 from comfoconnect_pro_modbus.model import address
 from modbus_connection import (
     GatewayPathUnavailableError,
+    ModbusConnectionError,
     ModbusSerialParams,
     ModbusTcpParams,
     ModbusTimeoutError,
@@ -30,10 +31,12 @@ from custom_components.comfoconnect_modbus.const import (
     TYPE_TCP,
 )
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 from . import (
     INPUT,
@@ -41,6 +44,8 @@ from . import (
     MOCK_SERIAL_ENTRY_DATA,
     MOCK_SERIAL_INPUT,
     MOCK_TCP_INPUT,
+    MOCK_UUID,
+    OTHER_UUID,
     seed,
     seed_gateway,
 )
@@ -106,15 +111,18 @@ async def _start_flow(hass: HomeAssistant, connection_type: str) -> str:
 
 
 @pytest.mark.parametrize(
-    ("connection_type", "user_input", "expected_params", "expected_data"),
+    ("connection_type", "user_input", "expected_params", "expected_data", "unique_id"),
     [
         pytest.param(
             TYPE_TCP,
             {**MOCK_TCP_INPUT, CONF_PORT: 1502},
             ModbusTcpParams(host="192.168.1.100", port=1502),
             {**MOCK_ENTRY_DATA, CONF_PORT: 1502},
+            MOCK_UUID,
             id="tcp",
         ),
+        # RTU has no network to ask for the UUID, so the link settings
+        # identify the gateway
         pytest.param(
             TYPE_SERIAL,
             MOCK_SERIAL_INPUT,
@@ -122,6 +130,7 @@ async def _start_flow(hass: HomeAssistant, connection_type: str) -> str:
                 device="/dev/ttyUSB0", baudrate=19200, parity="E", stopbits=1
             ),
             MOCK_SERIAL_ENTRY_DATA,
+            None,
             id="serial_even",
         ),
         pytest.param(
@@ -131,6 +140,7 @@ async def _start_flow(hass: HomeAssistant, connection_type: str) -> str:
                 device="/dev/ttyUSB0", baudrate=115200, parity="N", stopbits=2
             ),
             {**MOCK_SERIAL_ENTRY_DATA, CONF_BAUDRATE: 115200, CONF_PARITY: "none"},
+            None,
             id="serial_no_parity",
         ),
     ],
@@ -142,6 +152,7 @@ async def test_user_step_success(
     user_input: dict[str, Any],
     expected_params: ModbusSerialParams | ModbusTcpParams,
     expected_data: dict[str, Any],
+    unique_id: str | None,
 ) -> None:
     """Test that both connection types create an entry."""
     flow_id = await _start_flow(hass, connection_type)
@@ -153,8 +164,79 @@ async def test_user_step_success(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == DEFAULT_NAME
     assert result["data"] == expected_data
-    assert result["result"].unique_id is None
+    assert result["result"].unique_id == unique_id
     assert len(mock_setup_entry.mock_calls) == 1
+
+
+async def test_user_step_asks_the_entered_host_for_its_uuid(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock, mock_gateway_uuid: AsyncMock
+) -> None:
+    """Test that the TCP step asks the host as stored for its UUID."""
+    flow_id = await _start_flow(hass, TYPE_TCP)
+
+    with _patch_temporary_unit(_gateway()):
+        await hass.config_entries.flow.async_configure(
+            flow_id, {**MOCK_TCP_INPUT, CONF_HOST: " Gateway.LOCAL "}
+        )
+
+    mock_gateway_uuid.assert_called_once_with("gateway.local")
+
+
+async def test_serial_step_does_not_ask_for_a_uuid(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock, mock_gateway_uuid: AsyncMock
+) -> None:
+    """Test that the serial step sends nothing over the network."""
+    flow_id = await _start_flow(hass, TYPE_SERIAL)
+
+    with _patch_temporary_unit(_gateway()):
+        await hass.config_entries.flow.async_configure(flow_id, MOCK_SERIAL_INPUT)
+
+    mock_gateway_uuid.assert_not_called()
+
+
+async def test_user_step_without_uuid(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock, mock_gateway_uuid: AsyncMock
+) -> None:
+    """Test that a gateway that doesn't tell its UUID gets added without one."""
+    flow_id = await _start_flow(hass, TYPE_TCP)
+
+    with patch(
+        "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
+        return_value=_RaisingTemporaryUnit(ModbusTimeoutError("timed out")),
+    ):
+        result = await hass.config_entries.flow.async_configure(flow_id, MOCK_TCP_INPUT)
+
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    # The second try reaches another host, which does not answer the LAN C
+    # discovery. The UUID of the first host must not stick to the flow.
+    mock_gateway_uuid.return_value = None
+    with _patch_temporary_unit(_gateway()):
+        result = await hass.config_entries.flow.async_configure(
+            flow_id, {**MOCK_TCP_INPUT, CONF_HOST: "192.168.1.101"}
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id is None
+
+
+async def test_user_step_known_uuid(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that a gateway known by its UUID aborts under another host."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        data={**MOCK_ENTRY_DATA, CONF_HOST: "comfoconnectpro.local"},
+        unique_id=MOCK_UUID,
+    ).add_to_hass(hass)
+    flow_id = await _start_flow(hass, TYPE_TCP)
+
+    with _patch_temporary_unit(_gateway()) as mock_temporary_unit:
+        result = await hass.config_entries.flow.async_configure(flow_id, MOCK_TCP_INPUT)
+
+    mock_temporary_unit.assert_not_called()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
 
 
 @pytest.mark.parametrize(
@@ -293,8 +375,22 @@ async def test_user_step_same_tcp_gateway_is_a_duplicate(
     assert result["reason"] == "already_configured"
 
 
+@pytest.mark.parametrize(
+    ("data", "unique_id"),
+    [
+        pytest.param(MOCK_ENTRY_DATA, None, id="same_link"),
+        pytest.param(
+            {**MOCK_ENTRY_DATA, CONF_HOST: "comfoconnectpro.local"},
+            MOCK_UUID,
+            id="same_uuid",
+        ),
+    ],
+)
 async def test_user_step_gateway_added_during_the_probe(
-    hass: HomeAssistant, mock_setup_entry: AsyncMock
+    hass: HomeAssistant,
+    mock_setup_entry: AsyncMock,
+    data: dict[str, Any],
+    unique_id: str | None,
 ) -> None:
     """Test that the flow aborts when the gateway gets added during the probe."""
     flow_id = await _start_flow(hass, TYPE_TCP)
@@ -306,7 +402,7 @@ async def test_user_step_gateway_added_during_the_probe(
         params: ModbusSerialParams | ModbusTcpParams,
         unit_id: int,
     ) -> AsyncIterator[MockModbusUnit]:
-        MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA).add_to_hass(hass)
+        MockConfigEntry(domain=DOMAIN, data=data, unique_id=unique_id).add_to_hass(hass)
         yield connection.for_unit(unit_id)
 
     with patch(
@@ -416,10 +512,11 @@ async def _start_reconfigure(
 
 
 @pytest.mark.parametrize(
-    ("data", "step_id", "user_input", "expected_data"),
+    ("data", "unique_id", "step_id", "user_input", "expected_data"),
     [
         pytest.param(
             MOCK_ENTRY_DATA,
+            MOCK_UUID,
             STEP_RECONFIGURE_TCP,
             {**MOCK_TCP_INPUT, CONF_HOST: " Gateway.LOCAL "},
             {**MOCK_ENTRY_DATA, CONF_HOST: "gateway.local"},
@@ -427,14 +524,16 @@ async def _start_reconfigure(
         ),
         pytest.param(
             MOCK_ENTRY_DATA,
+            MOCK_UUID,
             STEP_RECONFIGURE_TCP,
             {**MOCK_TCP_INPUT, CONF_UNIT_ID: 2},
             {**MOCK_ENTRY_DATA, CONF_UNIT_ID: 2},
-            # The entry's own link must not count as a duplicate
+            # The entry's own link and UUID must not count as a duplicate
             id="same_gateway_other_unit_id",
         ),
         pytest.param(
             MOCK_ENTRY_DATA,
+            MOCK_UUID,
             STEP_RECONFIGURE_SERIAL,
             MOCK_SERIAL_INPUT,
             MOCK_SERIAL_ENTRY_DATA,
@@ -442,6 +541,7 @@ async def _start_reconfigure(
         ),
         pytest.param(
             MOCK_SERIAL_ENTRY_DATA,
+            None,
             STEP_RECONFIGURE_TCP,
             MOCK_TCP_INPUT,
             MOCK_ENTRY_DATA,
@@ -453,12 +553,13 @@ async def test_reconfigure(
     hass: HomeAssistant,
     mock_setup_entry: AsyncMock,
     data: dict[str, Any],
+    unique_id: str | None,
     step_id: str,
     user_input: dict[str, Any],
     expected_data: dict[str, Any],
 ) -> None:
     """Test that reconfiguring replaces the link settings and reloads the entry."""
-    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry = MockConfigEntry(domain=DOMAIN, data=data, unique_id=unique_id)
     entry.add_to_hass(hass)
     result = await _start_reconfigure(hass, entry, step_id)
 
@@ -471,7 +572,75 @@ async def test_reconfigure(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     assert dict(entry.data) == expected_data
+    # A serial entry that moves to the network gets the UUID. An entry that
+    # moves to RS-485 keeps it, so discovery still knows the gateway.
+    assert entry.unique_id == MOCK_UUID
     assert len(mock_setup_entry.mock_calls) == 1
+
+
+async def test_reconfigure_onto_another_gateway(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock, mock_gateway_uuid: AsyncMock
+) -> None:
+    """Test that a host with another UUID aborts without a probe."""
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA, unique_id=MOCK_UUID)
+    entry.add_to_hass(hass)
+    result = await _start_reconfigure(hass, entry, STEP_RECONFIGURE_TCP)
+    mock_gateway_uuid.return_value = OTHER_UUID
+
+    with _patch_temporary_unit(_gateway()) as mock_temporary_unit:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**MOCK_TCP_INPUT, CONF_HOST: "192.168.1.101"}
+        )
+
+    mock_temporary_unit.assert_not_called()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "wrong_gateway"
+    assert dict(entry.data) == MOCK_ENTRY_DATA
+    assert entry.unique_id == MOCK_UUID
+
+
+async def test_reconfigure_onto_another_entrys_uuid(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that an entry without UUID can't move onto a gateway set up elsewhere."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        data={**MOCK_ENTRY_DATA, CONF_HOST: "comfoconnectpro.local"},
+        unique_id=MOCK_UUID,
+    ).add_to_hass(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_SERIAL_ENTRY_DATA)
+    entry.add_to_hass(hass)
+    result = await _start_reconfigure(hass, entry, STEP_RECONFIGURE_TCP)
+
+    with _patch_temporary_unit(_gateway()) as mock_temporary_unit:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], MOCK_TCP_INPUT
+        )
+
+    mock_temporary_unit.assert_not_called()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert dict(entry.data) == MOCK_SERIAL_ENTRY_DATA
+    assert entry.unique_id is None
+
+
+async def test_reconfigure_onto_a_host_without_uuid(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock, mock_gateway_uuid: AsyncMock
+) -> None:
+    """Test that a host that doesn't tell its UUID keeps the entry's UUID."""
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA, unique_id=MOCK_UUID)
+    entry.add_to_hass(hass)
+    result = await _start_reconfigure(hass, entry, STEP_RECONFIGURE_TCP)
+    mock_gateway_uuid.return_value = None
+
+    with _patch_temporary_unit(_gateway()):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**MOCK_TCP_INPUT, CONF_HOST: "192.168.1.101"}
+        )
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_HOST] == "192.168.1.101"
+    assert entry.unique_id == MOCK_UUID
 
 
 @pytest.mark.parametrize(
@@ -669,3 +838,192 @@ async def test_user_step_other_device_in_use_error(
 
     # Another integration's error with the same key is a plain connection failure
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+DHCP_DISCOVERY = DhcpServiceInfo(
+    ip="192.168.1.100", hostname="comfoconnectpro", macaddress="b0fb15000001"
+)
+
+
+async def _discover(hass: HomeAssistant) -> ConfigFlowResult:
+    """Start a flow for the gateway in `DHCP_DISCOVERY`."""
+    return await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_DHCP}, data=DHCP_DISCOVERY
+    )
+
+
+async def test_dhcp_discovery(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock, mock_gateway_uuid: AsyncMock
+) -> None:
+    """Test that a discovered gateway gets added after the user confirms."""
+    with _patch_temporary_unit(_gateway()) as mock_temporary_unit:
+        result = await _discover(hass)
+
+    mock_gateway_uuid.assert_called_once_with("192.168.1.100")
+    mock_temporary_unit.assert_called_once_with(
+        hass, ModbusTcpParams(host="192.168.1.100", port=502), 1
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "discovery_confirm"
+    assert result["description_placeholders"] == {"host": "192.168.1.100"}
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == DEFAULT_NAME
+    assert result["data"] == MOCK_ENTRY_DATA
+    assert result["result"].unique_id == MOCK_UUID
+    assert len(mock_setup_entry.mock_calls) == 1
+
+
+async def test_dhcp_discovery_updates_the_host(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that a known gateway at a new address updates its entry's host."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={**MOCK_ENTRY_DATA, CONF_HOST: "192.168.1.50", CONF_PORT: 1502},
+        unique_id=MOCK_UUID,
+    )
+    entry.add_to_hass(hass)
+
+    with _patch_temporary_unit(_gateway()) as mock_temporary_unit:
+        result = await _discover(hass)
+
+    mock_temporary_unit.assert_not_called()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    # Only the host changes. The port and unit ID stay as the user set them.
+    assert dict(entry.data) == {**MOCK_ENTRY_DATA, CONF_PORT: 1502}
+
+
+async def test_dhcp_discovery_of_a_gateway_on_rs485(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that a gateway set up over RS-485 aborts and keeps its entry."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, data=MOCK_SERIAL_ENTRY_DATA, unique_id=MOCK_UUID
+    )
+    entry.add_to_hass(hass)
+
+    result = await _discover(hass)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert dict(entry.data) == MOCK_SERIAL_ENTRY_DATA
+
+
+async def test_dhcp_discovery_of_a_link_without_uuid(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that an entry without UUID on the discovered address aborts."""
+    MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA).add_to_hass(hass)
+
+    with _patch_temporary_unit(_gateway()) as mock_temporary_unit:
+        result = await _discover(hass)
+
+    mock_temporary_unit.assert_not_called()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_dhcp_discovery_without_uuid(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock, mock_gateway_uuid: AsyncMock
+) -> None:
+    """Test that a host that doesn't tell its UUID aborts without a probe."""
+    mock_gateway_uuid.return_value = None
+
+    with _patch_temporary_unit(_gateway()) as mock_temporary_unit:
+        result = await _discover(hass)
+
+    mock_temporary_unit.assert_not_called()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "cannot_connect"
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        # The gateway refuses the connection while Modbus TCP is off
+        (ModbusConnectionError("refused"), "modbus_tcp_disabled"),
+        (RuntimeError("boom"), "cannot_connect"),
+    ],
+)
+async def test_dhcp_discovery_probe_error(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock, error: Exception, reason: str
+) -> None:
+    """Test that a failed probe aborts the discovery."""
+    with patch(
+        "custom_components.comfoconnect_modbus.config_flow.async_get_temporary_unit",
+        return_value=_RaisingTemporaryUnit(error),
+    ):
+        result = await _discover(hass)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == reason
+
+
+async def test_dhcp_discovery_without_ventilation_unit(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that a gateway without ventilation unit aborts the discovery."""
+    connection = _gateway()
+    seed(
+        connection.for_unit(1), input_registers={**INPUT, 0x0001: 50}
+    )  # Connection state
+
+    with _patch_temporary_unit(connection):
+        result = await _discover(hass)
+
+    # Modbus TCP is on, so the hint to turn it on would be wrong
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "cannot_connect"
+
+
+async def test_dhcp_discovery_twice(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that a second discovery of the same gateway aborts."""
+    with _patch_temporary_unit(_gateway()):
+        first = await _discover(hass)
+        second = await _discover(hass)
+
+    assert first["type"] is FlowResultType.FORM
+    assert second["type"] is FlowResultType.ABORT
+    assert second["reason"] == "already_in_progress"
+
+
+async def test_user_step_while_the_gateway_is_discovered(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that adding a discovered gateway by hand ends its discovery."""
+    with _patch_temporary_unit(_gateway()):
+        await _discover(hass)
+        flow_id = await _start_flow(hass, TYPE_TCP)
+        result = await hass.config_entries.flow.async_configure(flow_id, MOCK_TCP_INPUT)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == MOCK_UUID
+    # Home Assistant ends the discovery flow with the same UUID
+    assert not hass.config_entries.flow.async_progress_by_handler(
+        DOMAIN, match_context={"source": config_entries.SOURCE_DHCP}
+    )
+
+
+async def test_dhcp_discovery_added_before_the_confirmation(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock
+) -> None:
+    """Test that confirming aborts when the gateway got added meanwhile."""
+    with _patch_temporary_unit(_gateway()):
+        result = await _discover(hass)
+    MockConfigEntry(
+        domain=DOMAIN,
+        data={**MOCK_ENTRY_DATA, CONF_HOST: "comfoconnectpro.local"},
+        unique_id=MOCK_UUID,
+    ).add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert not mock_setup_entry.mock_calls

@@ -12,7 +12,17 @@ from custom_components.comfoconnect_modbus.const import DEFAULT_NAME, DOMAIN
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-from . import MOCK_ENTRY_DATA, seed_gateway
+from . import MOCK_ENTRY_DATA, MOCK_UUID, seed_gateway
+
+
+@pytest.fixture(autouse=True)
+def mock_gateway_uuid() -> Generator[AsyncMock]:
+    """Patch the LAN C discovery to answer like a ComfoConnect PRO."""
+    with patch(
+        "custom_components.comfoconnect_modbus.lan_discovery.async_get_gateway_uuid",
+        return_value=MOCK_UUID,
+    ) as mock_gateway_uuid:
+        yield mock_gateway_uuid
 
 
 @pytest.fixture
@@ -48,6 +58,7 @@ def mock_config_entry() -> MockConfigEntry:
         data=MOCK_ENTRY_DATA,
         title=DEFAULT_NAME,
         entry_id="01K0COMFOCONNECTPRO000000",
+        unique_id=MOCK_UUID,
     )
 
 
