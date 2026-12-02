@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import override
+from typing import Any, override
 
 from comfoconnect_pro_modbus import VentilationPreset
 
@@ -66,7 +66,11 @@ class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
     """The ventilation unit's fans with three speeds, auto mode, away and boost."""
 
     entity_description: ComfoConnectProFanDescription
-    _attr_supported_features = FanEntityFeature.SET_SPEED | FanEntityFeature.PRESET_MODE
+    _attr_supported_features = (
+        FanEntityFeature.SET_SPEED
+        | FanEntityFeature.PRESET_MODE
+        | FanEntityFeature.TURN_ON
+    )
     _attr_speed_count = len(SPEEDS)
     _attr_preset_modes = PRESET_MODES
     # `_optimistic` holds the preset mode and percentage a write just set. They
@@ -78,23 +82,31 @@ class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
     # away. Auto mode returns to it, but the unit reports it only seconds
     # after the write.
     _auto_speed: int | None = None
+    # `_boost_seen` is the boost coil from the last poll
+    _boost_seen = False
 
     @override
     async def async_added_to_hass(self) -> None:
         """Remember the speed auto mode runs at on startup."""
         await super().async_added_to_hass()
         self._remember_auto_speed()
+        self._boost_seen = bool(self.coordinator.device.controls.boost)
 
     @callback
     @override
     def _handle_coordinator_update(self) -> None:
         """Show the reported state again once the unit had time to show a write."""
+        boost = bool(self.coordinator.device.controls.boost)
+        boost_just_ended = self._boost_seen and not boost
+        self._boost_seen = boost
         if self._optimistic_until is None or dt_util.utcnow() >= self._optimistic_until:
             self._optimistic = None
             self._optimistic_until = None
             # Remember only after the window, because a poll inside it can pair
-            # auto mode with the old speed
-            self._remember_auto_speed()
+            # auto mode with the old speed. Skip the first poll after a boost
+            # because the preset register stays on high for about 2 s.
+            if not boost_just_ended:
+                self._remember_auto_speed()
         super()._handle_coordinator_update()
 
     @callback
@@ -105,6 +117,12 @@ class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
             return
         if (percentage := self._reported_percentage()) is not None:
             self._auto_speed = percentage
+
+    @property
+    @override
+    def is_on(self) -> bool:
+        """Return True, because the unit always ventilates."""
+        return True
 
     @property
     @override
@@ -150,6 +168,19 @@ class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
         self._optimistic = (preset_mode, percentage)
         self._optimistic_until = dt_util.utcnow() + timedelta(seconds=WRITE_SETTLE_TIME)
         self.async_write_ha_state()
+
+    @override
+    async def async_turn_on(
+        self,
+        percentage: int | None = None,
+        preset_mode: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Switch to ``preset_mode`` or ``percentage``, if given."""
+        if preset_mode is not None:
+            await self.async_set_preset_mode(preset_mode)
+        elif percentage is not None:
+            await self.async_set_percentage(percentage)
 
     @override
     async def async_set_percentage(self, percentage: int) -> None:

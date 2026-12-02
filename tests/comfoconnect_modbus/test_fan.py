@@ -22,6 +22,7 @@ from homeassistant.components.fan import (
     DOMAIN as FAN_DOMAIN,
     SERVICE_SET_PERCENTAGE,
     SERVICE_SET_PRESET_MODE,
+    SERVICE_TURN_ON,
 )
 from homeassistant.components.homeassistant import SERVICE_UPDATE_ENTITY
 from homeassistant.config_entries import ConfigEntryState
@@ -231,6 +232,7 @@ async def test_set_preset_mode(
         pytest.param({0x0006: True}, 0, ("auto", None), id="away_ending"),
         pytest.param({0x0006: True}, 2, ("auto", 66), id="auto"),
         pytest.param({0x0006: False}, 1, (None, 33), id="manual"),
+        pytest.param({0x0006: False}, 0, (None, None), id="manual_away_ending"),
     ],
 )
 async def test_state_follows_the_unit(
@@ -241,11 +243,13 @@ async def test_state_follows_the_unit(
     preset: int,
     shown: tuple[str | None, int | None],
 ) -> None:
-    """Test that boost and away show over auto mode, which stays on beneath them."""
+    """Test that the fan shows boost and away over auto mode."""
     seed(mock_unit, coil={**COIL, **coil}, holding={0x0001: preset})
     await _wait(hass, freezer, SCAN_INTERVAL)
 
     assert _shown(hass) == shown
+    # The unit has no off state
+    assert hass.states.get(FAN).state == "on"
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -256,7 +260,7 @@ async def test_half_applied_speed_change_refreshes(
     mock_unit.fail_write(PRESET, IllegalDataValueError())
 
     with pytest.raises(
-        HomeAssistantError, match="The ComfoConnect PRO did not accept the write"
+        HomeAssistantError, match="Could not write to the ComfoConnect PRO"
     ):
         await _call(hass, SERVICE_SET_PERCENTAGE, {ATTR_PERCENTAGE: 100})
     assert _shown(hass) == ("auto", 66)
@@ -382,3 +386,67 @@ async def test_unload_cancels_the_refresh_after_a_write(
 
     # The test fails at teardown if the refresh is still scheduled
     assert init_integration.state is ConfigEntryState.NOT_LOADED
+
+
+@pytest.mark.usefixtures("init_integration")
+@pytest.mark.parametrize(
+    ("data", "expected", "shown"),
+    [
+        pytest.param(
+            {ATTR_PERCENTAGE: 100},
+            [
+                WriteEvent("coil", BOOST, [False], WRITE_COIL),
+                WriteEvent("coil", AWAY, [False], WRITE_COIL),
+                WriteEvent("coil", AUTO_MODE, [False], WRITE_COIL),
+                WriteEvent("holding", PRESET, [3], WRITE_REGISTER),  # High
+            ],
+            (None, 100),
+            id="percentage",
+        ),
+        pytest.param(
+            {ATTR_PERCENTAGE: 100, ATTR_PRESET_MODE: "away"},
+            [
+                WriteEvent("coil", BOOST, [False], WRITE_COIL),
+                WriteEvent("coil", AWAY, [True], WRITE_COIL),
+            ],
+            ("away", None),
+            id="preset_mode",
+        ),
+        pytest.param({}, [], ("auto", 66), id="nothing"),
+    ],
+)
+async def test_turn_on(
+    hass: HomeAssistant,
+    mock_unit: MockModbusUnit,
+    data: dict[str, Any],
+    expected: list[WriteEvent],
+    shown: tuple[str | None, int | None],
+) -> None:
+    """Test that turning on applies the preset mode first, else the percentage."""
+    writes: list[WriteEvent] = []
+    mock_unit.on_write(writes.append)
+
+    await _call(hass, SERVICE_TURN_ON, data)
+
+    assert writes == expected
+    assert _shown(hass) == shown
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_auto_speed_skips_the_poll_right_after_a_boost(
+    hass: HomeAssistant, mock_unit: MockModbusUnit, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test that the poll right after a boost ends does not set the auto speed."""
+    # A boost runs on top of auto mode
+    seed(mock_unit, coil={**COIL, 0x0007: True}, holding={0x0001: 3})
+    await _wait(hass, freezer, SCAN_INTERVAL)
+    assert _shown(hass) == ("boost", 100)
+    # The boost coil turned off, but the preset register still reads high
+    seed(mock_unit, coil=COIL)
+    await _wait(hass, freezer, SCAN_INTERVAL)
+    assert _shown(hass) == ("auto", 100)
+    await _call(hass, SERVICE_SET_PERCENTAGE, {ATTR_PERCENTAGE: 33})
+
+    await _call(hass, SERVICE_SET_PRESET_MODE, {ATTR_PRESET_MODE: "auto"})
+
+    assert _shown(hass) == ("auto", 66)

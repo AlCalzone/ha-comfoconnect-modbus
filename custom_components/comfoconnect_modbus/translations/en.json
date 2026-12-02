@@ -198,7 +198,7 @@
       "message": "The ComfoConnect PRO does not reach a supported ventilation unit (connection state {state})"
     },
     "write_failed": {
-      "message": "The ComfoConnect PRO did not accept the write"
+      "message": "Could not write to the ComfoConnect PRO"
     }
   },
   "selector": {

@@ -64,7 +64,6 @@ class ComfoConnectProEntity(CoordinatorEntity[ComfoConnectProDataUpdateCoordinat
     @callback
     def _async_schedule_refresh(self) -> None:
         """Request a refresh once the unit had time to show a write."""
-        # Wait because a refresh right after a write reads the state from before it
         if self._unsub_refresh is not None:
             self._unsub_refresh()
 
@@ -72,6 +71,7 @@ class ComfoConnectProEntity(CoordinatorEntity[ComfoConnectProDataUpdateCoordinat
             self._unsub_refresh = None
             await self.coordinator.async_request_refresh()
 
+        # Wait because a refresh right after a write reads the state from before it
         self._unsub_refresh = async_call_later(
             self.hass, WRITE_SETTLE_TIME, _async_refresh
         )
