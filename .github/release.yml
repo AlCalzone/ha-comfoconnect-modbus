@@ -1,0 +1,28 @@
+# Groups merged pull requests in GitHub's generated release notes. A pull
+# request goes into the first category whose labels it has.
+changelog:
+  exclude:
+    labels:
+      - duplicate
+      - invalid
+      - wontfix
+  categories:
+    - title: Features
+      labels:
+        - enhancement
+    - title: Fixes
+      labels:
+        - bug
+    # Renovate labels vulnerability fixes with both "dependencies" and "security"
+    - title: Security
+      labels:
+        - security
+    - title: Dependencies
+      labels:
+        - dependencies
+    - title: Documentation
+      labels:
+        - documentation
+    - title: Other changes
+      labels:
+        - "*"
