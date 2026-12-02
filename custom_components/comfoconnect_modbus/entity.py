@@ -32,6 +32,9 @@ class ComfoConnectProEntity(CoordinatorEntity[ComfoConnectProDataUpdateCoordinat
     entity_description: ComfoConnectProEntityDescription
     _unsub_refresh: Callable[[], None] | None = None
     _removed = False
+    # `_refresh_cancelled` marks a refresh that removal cancelled. A rename
+    # adds the entity back, which schedules the refresh again.
+    _refresh_cancelled = False
 
     def __init__(
         self,
@@ -59,6 +62,9 @@ class ComfoConnectProEntity(CoordinatorEntity[ComfoConnectProDataUpdateCoordinat
         """Allow refreshes again, because a renamed entity gets added back."""
         await super().async_added_to_hass()
         self._removed = False
+        if self._refresh_cancelled:
+            self._refresh_cancelled = False
+            self._async_schedule_refresh()
 
     @override
     async def async_will_remove_from_hass(self) -> None:
@@ -68,6 +74,7 @@ class ComfoConnectProEntity(CoordinatorEntity[ComfoConnectProDataUpdateCoordinat
         if self._unsub_refresh is not None:
             self._unsub_refresh()
             self._unsub_refresh = None
+            self._refresh_cancelled = True
 
     @callback
     def _async_schedule_refresh(self) -> None:

@@ -343,6 +343,30 @@ async def test_write_after_rename_refreshes(
 
 
 @pytest.mark.usefixtures("init_integration")
+async def test_rename_keeps_the_refresh_of_an_earlier_write(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_unit: MockModbusUnit,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Test that a rename right after a write keeps the write's refresh."""
+    renamed = "fan.ventilation"
+    mock_unit.fail_write(PRESET, IllegalDataValueError())
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, SERVICE_SET_PERCENTAGE, {ATTR_PERCENTAGE: 100})
+
+    # A rename removes the entity and adds it back
+    entity_registry.async_update_entity(FAN, new_entity_id=renamed)
+    await hass.async_block_till_done()
+    await wait_for_write_refresh(hass, freezer)
+
+    # The refresh shows that auto mode went off
+    state = hass.states.get(renamed)
+    assert state
+    assert state.attributes[ATTR_PRESET_MODE] is None
+
+
+@pytest.mark.usefixtures("init_integration")
 @pytest.mark.parametrize(
     ("service", "data", "shown"),
     [
