@@ -79,8 +79,8 @@ class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
     _optimistic: tuple[str | None, int | None] | None = None
     _optimistic_until: datetime | None = None
     # `_auto_speed` is the speed auto mode last ran at, outside a boost or
-    # away. Auto mode returns to it, but the unit reports it only seconds
-    # after the write.
+    # away. Auto mode returns to it. The unit reports it only seconds after
+    # the write.
     _auto_speed: int | None = None
     # `_boost_seen` is the boost coil from the last poll
     _boost_seen = False
@@ -181,6 +181,13 @@ class ComfoConnectProFan(ComfoConnectProEntity, FanEntity):
             await self.async_set_preset_mode(preset_mode)
         elif percentage is not None:
             await self.async_set_percentage(percentage)
+
+    @override
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Refuse, because the unit always ventilates."""
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="cannot_turn_off"
+        )
 
     @override
     async def async_set_percentage(self, percentage: int) -> None:

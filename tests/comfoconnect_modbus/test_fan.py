@@ -25,20 +25,24 @@ from homeassistant.components.fan import (
     DOMAIN as FAN_DOMAIN,
     SERVICE_SET_PERCENTAGE,
     SERVICE_SET_PRESET_MODE,
+    SERVICE_TOGGLE,
+    SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
 )
 from homeassistant.components.homeassistant import SERVICE_UPDATE_ENTITY
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN, HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceNotSupported,
+    ServiceValidationError,
+)
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import REQUEST_REFRESH_DEFAULT_COOLDOWN
 from homeassistant.setup import async_setup_component
 
 from . import COIL, seed, wait_for_write_refresh
-
-pytestmark = pytest.mark.parametrize("platforms", [[Platform.FAN]])
 
 FAN = "fan.comfoair"
 # The registers the fan writes, by the manual's numbers
@@ -50,6 +54,12 @@ AWAY = address(0x0008)  # Coil: away function
 # Modbus function codes
 WRITE_COIL = 0x05
 WRITE_REGISTER = 0x06
+
+
+@pytest.fixture
+def platforms() -> list[Platform]:
+    """Set up only the fan platform."""
+    return [Platform.FAN]
 
 
 @pytest.fixture(autouse=True)
@@ -73,8 +83,15 @@ async def _wait(
 
 async def _call(hass: HomeAssistant, service: str, data: dict[str, Any]) -> None:
     """Call a fan service on the fan."""
+    await _call_entity(hass, FAN, service, data)
+
+
+async def _call_entity(
+    hass: HomeAssistant, entity_id: str, service: str, data: dict[str, Any]
+) -> None:
+    """Call a fan service on ``entity_id``."""
     await hass.services.async_call(
-        FAN_DOMAIN, service, {ATTR_ENTITY_ID: FAN, **data}, blocking=True
+        FAN_DOMAIN, service, {ATTR_ENTITY_ID: entity_id, **data}, blocking=True
     )
 
 
@@ -149,8 +166,16 @@ async def test_set_percentage_with_stale_auto_mode(
 
 
 @pytest.mark.usefixtures("init_integration")
-async def test_set_percentage_zero_is_refused(
-    hass: HomeAssistant, mock_unit: MockModbusUnit
+@pytest.mark.parametrize(
+    ("service", "data"),
+    [
+        pytest.param(SERVICE_SET_PERCENTAGE, {ATTR_PERCENTAGE: 0}, id="zero"),
+        # The fan is always on, so a toggle turns it off
+        pytest.param(SERVICE_TOGGLE, {}, id="toggle"),
+    ],
+)
+async def test_turning_off_is_refused(
+    hass: HomeAssistant, mock_unit: MockModbusUnit, service: str, data: dict[str, Any]
 ) -> None:
     """Test that the fan refuses to turn off."""
     writes: list[WriteEvent] = []
@@ -160,7 +185,24 @@ async def test_set_percentage_zero_is_refused(
         ServiceValidationError,
         match="The ventilation unit cannot be turned off over Modbus",
     ):
-        await _call(hass, SERVICE_SET_PERCENTAGE, {ATTR_PERCENTAGE: 0})
+        await _call(hass, service, data)
+
+    assert writes == []
+    assert _shown(hass) == ("auto", 66)
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_turn_off_is_not_offered(
+    hass: HomeAssistant, mock_unit: MockModbusUnit
+) -> None:
+    """Test that the fan does not offer the turn_off action."""
+    writes: list[WriteEvent] = []
+    mock_unit.on_write(writes.append)
+
+    with pytest.raises(ServiceNotSupported):
+        await _call(hass, SERVICE_TURN_OFF, {})
+
+    assert writes == []
 
     assert writes == []
     assert _shown(hass) == ("auto", 66)
@@ -247,6 +289,7 @@ async def test_state_follows_the_unit(
     shown: tuple[str | None, int | None],
 ) -> None:
     """Test that the fan shows boost and away over auto mode."""
+    # Holding register 0x0001 is the ventilation preset
     seed(mock_unit, coil={**COIL, **coil}, holding={0x0001: preset})
     await _wait(hass, freezer, SCAN_INTERVAL)
 
@@ -271,6 +314,56 @@ async def test_half_applied_speed_change_refreshes(
 
     # Auto mode went off, but the preset stayed on medium
     assert _shown(hass) == (None, 66)
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_write_after_rename_refreshes(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_unit: MockModbusUnit,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Test that a write still schedules a refresh after the entity is renamed."""
+    renamed = "fan.ventilation"
+    # A rename removes the entity and adds it back
+    entity_registry.async_update_entity(FAN, new_entity_id=renamed)
+    await hass.async_block_till_done()
+    mock_unit.fail_write(PRESET, IllegalDataValueError())
+
+    with pytest.raises(HomeAssistantError):
+        await _call_entity(
+            hass, renamed, SERVICE_SET_PERCENTAGE, {ATTR_PERCENTAGE: 100}
+        )
+    await wait_for_write_refresh(hass, freezer)
+
+    # The refresh shows that auto mode went off
+    state = hass.states.get(renamed)
+    assert state
+    assert state.attributes[ATTR_PRESET_MODE] is None
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_rename_keeps_the_refresh_of_an_earlier_write(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_unit: MockModbusUnit,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Test that a rename right after a write keeps the write's refresh."""
+    renamed = "fan.ventilation"
+    mock_unit.fail_write(PRESET, IllegalDataValueError())
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, SERVICE_SET_PERCENTAGE, {ATTR_PERCENTAGE: 100})
+
+    # A rename removes the entity and adds it back
+    entity_registry.async_update_entity(FAN, new_entity_id=renamed)
+    await hass.async_block_till_done()
+    await wait_for_write_refresh(hass, freezer)
+
+    # The refresh shows that auto mode went off
+    state = hass.states.get(renamed)
+    assert state
+    assert state.attributes[ATTR_PRESET_MODE] is None
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -464,7 +557,8 @@ async def test_auto_speed_skips_the_poll_right_after_a_boost(
     hass: HomeAssistant, mock_unit: MockModbusUnit, freezer: FrozenDateTimeFactory
 ) -> None:
     """Test that the poll right after a boost ends does not set the auto speed."""
-    # A boost runs on top of auto mode
+    # A boost runs on top of auto mode. Coil 0x0007 is boost and holding
+    # register 0x0001 is the preset, with 3 for high.
     seed(mock_unit, coil={**COIL, 0x0007: True}, holding={0x0001: 3})
     await _wait(hass, freezer, SCAN_INTERVAL)
     assert _shown(hass) == ("boost", 100)
