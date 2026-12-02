@@ -83,8 +83,12 @@ rules:
     comment: A CO₂ zone device can be deleted from its device page while the zone reads no CO₂. The unit gives no signal that a zone is gone, because a zone also reads 0 while its sensor drops out. So the integration removes no device by itself. The gateway's own device can't be deleted.
 
   # Platinum
-  async-dependency: done
+  async-dependency:
+    status: done
+    comment: comfoconnect-pro-modbus is async. It reads the gateway through the Modbus unit of Home Assistant's modbus integration.
   inject-websession:
     status: exempt
-    comment: This integration communicates over Modbus, not HTTP.
-  strict-typing: done
+    comment: This integration talks Modbus and makes no HTTP requests.
+  strict-typing:
+    status: done
+    comment: The core file .strict-typing does not apply to a custom integration. mypy.ini turns on the same strict checks for custom_components. comfoconnect-pro-modbus ships py.typed.
