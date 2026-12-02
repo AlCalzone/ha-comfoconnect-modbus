@@ -69,10 +69,18 @@ async def _async_set_unique_id(
     hass: HomeAssistant, entry: ComfoConnectProConfigEntry
 ) -> None:
     """Make the gateway's UUID the unique ID of an entry that has none."""
-    uuid = await lan_discovery.async_get_gateway_uuid(entry.data[CONF_HOST])
-    if uuid is None:
+    data = dict(entry.data)
+
+    def _entry_changed() -> bool:
+        """Return whether a reconfigure changed the entry since the lookup began."""
+        return entry.data != data or entry.unique_id is not None
+
+    uuid = await lan_discovery.async_get_gateway_uuid(data[CONF_HOST])
+    if uuid is None or _entry_changed():
         return
     await async_remove_ignored_entry(hass, uuid)
+    if _entry_changed():
+        return
     if hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, uuid):
         _LOGGER.warning(
             "Another entry already has the ComfoConnect PRO at %s. "

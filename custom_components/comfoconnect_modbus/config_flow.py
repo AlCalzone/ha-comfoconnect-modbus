@@ -241,9 +241,24 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Probe the discovered gateway and ask the user to set it up."""
-        errors, description_placeholders = await self._async_validate(
-            self._discovered_data
-        )
+        host = self._discovered_data[CONF_HOST]
+        description_placeholders: dict[str, str]
+        uuid = self.unique_id
+        if user_input is not None:
+            # DHCP may have given the address to another gateway since discovery
+            uuid = await lan_discovery.async_get_gateway_uuid(host)
+            if uuid is not None and uuid != self.unique_id:
+                if self.hass.config_entries.async_entry_for_domain_unique_id(
+                    DOMAIN, uuid
+                ):
+                    return self.async_abort(reason="already_configured")
+                return self.async_abort(reason="gateway_changed")
+        if uuid is None:
+            errors, description_placeholders = {"base": "cannot_connect"}, {}
+        else:
+            errors, description_placeholders = await self._async_validate(
+                self._discovered_data
+            )
         if user_input is not None and not errors:
             await self._async_abort_if_configured(self._discovered_data)
             return self.async_create_entry(
@@ -313,6 +328,12 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
                             unique_id = self.unique_id or entry.unique_id
                         if unique_id is not None:
                             await async_remove_ignored_entry(self.hass, unique_id)
+                            # Another flow may have claimed the UUID during the awaits
+                            if any(
+                                other.unique_id == unique_id
+                                for other in self._other_entries()
+                            ):
+                                raise AbortFlow("already_configured")
                         return self.async_update_reload_and_abort(
                             entry, unique_id=unique_id, data=data
                         )

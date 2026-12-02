@@ -3,6 +3,7 @@
     "abort": {
       "already_configured": "Device is already configured",
       "cannot_connect": "Failed to connect",
+      "gateway_changed": "Another ComfoConnect PRO took this address since it was discovered. Home Assistant offers that gateway again once it finds it.",
       "reconfigure_successful": "Re-configuration was successful",
       "wrong_gateway": "This host is another ComfoConnect PRO. Enter the address of the gateway this entry was set up for, or add the other gateway as a new entry."
     },

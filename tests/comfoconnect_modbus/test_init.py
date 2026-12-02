@@ -54,6 +54,7 @@ from . import (
     MOCK_SERIAL_INPUT,
     MOCK_TCP_INPUT,
     MOCK_UUID,
+    OTHER_UUID,
     seed,
     seed_gateway,
 )
@@ -255,6 +256,77 @@ async def test_setup_does_not_wait_for_the_uuid(
     await hass.async_block_till_done(wait_background_tasks=True)
 
     assert entry.unique_id == MOCK_UUID
+
+
+@pytest.mark.usefixtures("mock_get_unit")
+@pytest.mark.parametrize("platforms", [[]])
+@pytest.mark.parametrize(
+    ("changes", "unique_id"),
+    [
+        # A reconfigure onto another host commits before the reload
+        pytest.param(
+            {"data": {**MOCK_ENTRY_DATA, CONF_HOST: "192.168.1.101"}},
+            None,
+            id="new_data",
+        ),
+        # A reconfigure that read the new host's UUID itself
+        pytest.param({"unique_id": OTHER_UUID}, OTHER_UUID, id="new_unique_id"),
+    ],
+)
+async def test_setup_drops_the_uuid_of_a_reconfigured_entry(
+    hass: HomeAssistant,
+    mock_gateway_uuid: AsyncMock,
+    platforms: list[Platform],
+    changes: dict[str, Any],
+    unique_id: str | None,
+) -> None:
+    """Test that a UUID read for the old settings doesn't land on the entry."""
+    answer = asyncio.Event()
+
+    async def _wait_for_answer(host: str) -> str:
+        await answer.wait()
+        return MOCK_UUID
+
+    mock_gateway_uuid.side_effect = _wait_for_answer
+    ignored = MockConfigEntry(
+        domain=DOMAIN, source=SOURCE_IGNORE, data={}, unique_id=MOCK_UUID
+    )
+    ignored.add_to_hass(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+
+    hass.config_entries.async_update_entry(entry, **changes)
+    answer.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert entry.unique_id == unique_id
+    # The stale UUID must not remove the user's ignored discovery either
+    assert hass.config_entries.async_get_entry(ignored.entry_id) is ignored
+
+
+@pytest.mark.usefixtures("mock_get_unit")
+@pytest.mark.parametrize("platforms", [[]])
+async def test_setup_drops_the_uuid_when_reconfigured_during_cleanup(
+    hass: HomeAssistant, platforms: list[Platform]
+) -> None:
+    """Test that a reconfigure during the ignored-entry removal keeps the UUID off."""
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
+    new_data = {**MOCK_ENTRY_DATA, CONF_HOST: "192.168.1.101"}
+
+    async def _reconfigure_meanwhile(hass: HomeAssistant, unique_id: str) -> None:
+        hass.config_entries.async_update_entry(entry, data=new_data)
+
+    entry.add_to_hass(hass)
+    with patch(
+        "custom_components.comfoconnect_modbus.async_remove_ignored_entry",
+        side_effect=_reconfigure_meanwhile,
+    ):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert entry.data == new_data
+    assert entry.unique_id is None
 
 
 async def test_device_info(
