@@ -1,5 +1,16 @@
 {
   "entity": {
+    "binary_sensor": {
+      "comfohood": {
+        "default": "mdi:stove"
+      },
+      "filter_dirty": {
+        "default": "mdi:air-filter"
+      },
+      "standby": {
+        "default": "mdi:power-standby"
+      }
+    },
     "button": {
       "reset_errors": {
         "default": "mdi:alert-remove-outline"

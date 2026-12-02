@@ -53,6 +53,20 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "comfohood": {
+        "name": "ComfoHood"
+      },
+      "error": {
+        "name": "Error"
+      },
+      "filter_dirty": {
+        "name": "Filter"
+      },
+      "standby": {
+        "name": "Standby"
+      }
+    },
     "button": {
       "reset_errors": {
         "name": "Reset errors"
