@@ -2,7 +2,7 @@
 
 Connect a Zehnder ComfoAir Q or Flex ventilation unit to Home Assistant through the ComfoConnect PRO gateway, over Modbus TCP or Modbus RTU. The integration's domain is `comfoconnect_modbus`.
 
-This release has the fan and the sensors. Switches, selects and the other platforms follow in later releases.
+This release has the fan, the sensors and the temperature profile selects. Numbers, switches and the other platforms follow in later releases.
 
 ## Requirements
 
@@ -34,6 +34,8 @@ The integration checks that the gateway reaches a supported ventilation unit bef
 - **Room temperature** and **Room humidity**, added once the unit reports them.
 - **Filter days remaining**, **Comfort temperature** and **Boost time remaining**.
 - **Active error 1** to **5** with the alarm names. Only the first one is enabled by default.
+- **Temperature profile** (select): normal, cold or warm. It applies in the adaptive and fixed profile modes.
+- **Temperature profile mode** (select): adaptive, fixed or external setpoint.
 - One device per CO₂ zone, with that zone's CO₂ sensor, added once the zone reports a level.
 
 The integration polls the gateway every 30 seconds.
