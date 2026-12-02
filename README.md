@@ -63,7 +63,7 @@ Two gateways on the same RS-485 bus share one connection to the serial port. A M
 
 ### Discovery
 
-Home Assistant finds a ComfoConnect PRO on the network by itself and offers it under **Settings** > **Devices & services** > **Discovered**. The gateway is found through its hostname `comfoconnectpro` and its network module's MAC prefix. The integration connects to a discovered gateway on port 502 with unit ID 1. If the gateway refuses the connection, the card asks you to select **Modbus TCP** on the gateway's **Protocols and services** page. Then submit the card again. If you changed the unit ID on the gateway, set it with **Reconfigure** afterwards.
+Home Assistant finds a ComfoConnect PRO on the network by itself and offers it under **Settings** > **Devices & services** > **Discovered**. The gateway is found through its hostname `comfoconnectpro` and its network module's MAC prefix. The integration connects to a discovered gateway on port 502 with unit ID 1. If the gateway refuses the connection, the card asks you to select **Modbus TCP** on the gateway's **Protocols and services** page. Then submit the card again. If you changed the unit ID on the gateway, ignore the card and add the gateway by hand with that unit ID.
 
 The integration asks a gateway on the network for its UUID over UDP port 56747, the port of the ComfoConnect LAN C discovery. The UUID lets it recognize a gateway it already knows, also under another IP address or hostname. When a known gateway gets a new IP address, discovery updates an entry set up with an IP address. An entry set up with a hostname keeps it.
 
