@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
 
 from . import lan_discovery
-from .config_flow import create_modbus_params
+from .config_flow import async_remove_ignored_entry, create_modbus_params
 from .const import CONF_UNIT_ID, DOMAIN, TYPE_TCP
 from .coordinator import (
     ComfoConnectProConfigEntry,
@@ -50,7 +50,10 @@ async def async_setup_entry(
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     if entry.unique_id is None and entry.data[CONF_TYPE] == TYPE_TCP:
-        await _async_set_unique_id(hass, entry)
+        # Ask in the background, because a blocked UDP port delays the answer 2 s
+        entry.async_create_background_task(
+            hass, _async_set_unique_id(hass, entry), "comfoconnect_modbus UUID"
+        )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -69,6 +72,7 @@ async def _async_set_unique_id(
     uuid = await lan_discovery.async_get_gateway_uuid(entry.data[CONF_HOST])
     if uuid is None:
         return
+    await async_remove_ignored_entry(hass, uuid)
     if hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, uuid):
         _LOGGER.warning(
             "Another entry already has the ComfoConnect PRO at %s. "

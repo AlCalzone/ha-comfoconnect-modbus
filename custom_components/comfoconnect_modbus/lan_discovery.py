@@ -8,9 +8,11 @@ from typing import override
 _LOGGER = logging.getLogger(__name__)
 
 DISCOVERY_PORT = 56747
-# `DISCOVERY_TIMEOUT` is how long to wait for the answer, in seconds.
-# The gateway answers after a random delay of 10 to 150 ms.
-DISCOVERY_TIMEOUT = 2
+# `REQUEST_INTERVAL` is how long to wait for an answer before asking again, in
+# seconds. The gateway answers after a random delay of 10 to 150 ms.
+REQUEST_INTERVAL = 0.5
+# `REQUEST_ATTEMPTS` sets how often to ask, so the wait ends after 2 s
+REQUEST_ATTEMPTS = 4
 # `SEARCH_GATEWAY_REQUEST` is a DiscoveryOperation protobuf message with an
 # empty searchGatewayRequest (field 1)
 SEARCH_GATEWAY_REQUEST = b"\x0a\x00"
@@ -28,28 +30,22 @@ WIRE_TYPE_LENGTH_DELIMITED = 2
 
 
 class DiscoveryProtocol(asyncio.DatagramProtocol):
-    """Send one discovery request and keep the first answer."""
+    """Keep the first answer from the gateway's IP address."""
 
-    def __init__(self, address: tuple[str, int]) -> None:
-        """Initialize with the gateway's address."""
-        self.address = address
+    def __init__(self, ip_address: str) -> None:
+        """Initialize with the gateway's IP address."""
+        self.ip_address = ip_address
         self.answer: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
 
     @override
-    def connection_made(self, transport: asyncio.BaseTransport) -> None:
-        """Send the request once the socket is open."""
-        assert isinstance(transport, asyncio.DatagramTransport)
-        transport.sendto(SEARCH_GATEWAY_REQUEST, self.address)
-
-    @override
     def datagram_received(self, data: bytes, addr: tuple[str | int, int]) -> None:
-        """Keep the first answer."""
-        if not self.answer.done():
+        """Keep the first answer that comes from the gateway."""
+        if addr[0] == self.ip_address and not self.answer.done():
             self.answer.set_result(data)
 
     @override
     def error_received(self, exc: Exception) -> None:
-        """Fail the request on a socket error, such as an unreachable host."""
+        """Fail the request on a socket error, such as an unreachable network."""
         if not self.answer.done():
             self.answer.set_exception(exc)
 
@@ -60,20 +56,19 @@ async def async_get_gateway_uuid(host: str) -> str | None:
     Return None when it gives no answer or is no ComfoConnect PRO.
     """
     loop = asyncio.get_running_loop()
-    transport: asyncio.BaseTransport | None = None
+    transport: asyncio.DatagramTransport | None = None
     try:
-        # The discovery answer holds an IPv4 address, so the protocol is IPv4 only
+        # The discovery answer holds an IPv4 address, so the protocol is IPv4 only.
+        # A malformed host such as 192.168..1 raises UnicodeError.
         infos = await loop.getaddrinfo(
             host, DISCOVERY_PORT, family=socket.AF_INET, type=socket.SOCK_DGRAM
         )
         address = (str(infos[0][4][0]), DISCOVERY_PORT)
         transport, protocol = await loop.create_datagram_endpoint(
-            lambda: DiscoveryProtocol(address),
-            family=socket.AF_INET,
+            lambda: DiscoveryProtocol(address[0]), family=socket.AF_INET
         )
-        async with asyncio.timeout(DISCOVERY_TIMEOUT):
-            answer = await protocol.answer
-    except (OSError, TimeoutError) as err:
+        answer = await _async_request(transport, protocol, address)
+    except (OSError, TimeoutError, UnicodeError) as err:
         _LOGGER.debug("%s did not answer the LAN C discovery: %r", host, err)
         return None
     finally:
@@ -87,6 +82,21 @@ async def async_get_gateway_uuid(host: str) -> str | None:
     if uuid is None:
         _LOGGER.debug("%s is no ComfoConnect PRO", host)
     return uuid
+
+
+async def _async_request(
+    transport: asyncio.DatagramTransport,
+    protocol: DiscoveryProtocol,
+    address: tuple[str, int],
+) -> bytes:
+    """Send the request until an answer comes, or raise TimeoutError."""
+    # Resend because UDP may lose the request or the answer
+    for _ in range(REQUEST_ATTEMPTS):
+        transport.sendto(SEARCH_GATEWAY_REQUEST, address)
+        done, _ = await asyncio.wait([protocol.answer], timeout=REQUEST_INTERVAL)
+        if done:
+            return protocol.answer.result()
+    raise TimeoutError
 
 
 def parse_search_gateway_response(data: bytes) -> str | None:

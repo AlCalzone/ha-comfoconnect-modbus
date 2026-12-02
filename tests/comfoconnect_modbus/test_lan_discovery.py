@@ -7,10 +7,11 @@ from typing import override
 from unittest.mock import patch
 
 import pytest
+from pytest_homeassistant.plugins import _real_getaddrinfo as real_getaddrinfo
 
 from custom_components.comfoconnect_modbus import lan_discovery
 
-from . import MOCK_UUID
+from . import MOCK_UUID, OTHER_UUID
 
 UUID = bytes.fromhex(MOCK_UUID)
 IP_ADDRESS = b"192.168.1.100"
@@ -20,6 +21,11 @@ LANC_RESPONSE = (
 )
 # Field 4 is the gateway type, 2 for a PRO
 PRO_RESPONSE = LANC_RESPONSE + b"\x20\x02"
+
+
+def _pro_response(uuid: str) -> bytes:
+    """Return the SearchGatewayResponse of a PRO with ``uuid``."""
+    return PRO_RESPONSE.replace(UUID, bytes.fromhex(uuid))
 
 
 def _answer(response: bytes) -> bytes:
@@ -40,6 +46,10 @@ class _Gateway(asyncio.DatagramProtocol):
         self.answers: list[bytes] = []
         self.requests: list[bytes] = []
         self.transport: asyncio.DatagramTransport | None = None
+        # `ignored` sets how many requests get no answer
+        self.ignored = 0
+        # `stranger` sends `OTHER_UUID` from another address before each answer
+        self.stranger: asyncio.DatagramTransport | None = None
 
     @override
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
@@ -52,6 +62,10 @@ class _Gateway(asyncio.DatagramProtocol):
         """Answer the request."""
         assert self.transport is not None
         self.requests.append(data)
+        if len(self.requests) <= self.ignored:
+            return
+        if self.stranger is not None:
+            self.stranger.sendto(_answer(_pro_response(OTHER_UUID)), addr)
         for answer in self.answers:
             self.transport.sendto(answer, addr)
 
@@ -65,7 +79,7 @@ async def gateway(socket_enabled: None) -> AsyncGenerator[_Gateway]:
     port = transport.get_extra_info("sockname")[1]
     with (
         patch.object(lan_discovery, "DISCOVERY_PORT", port),
-        patch.object(lan_discovery, "DISCOVERY_TIMEOUT", 0.2),
+        patch.object(lan_discovery, "REQUEST_INTERVAL", 0.05),
     ):
         yield protocol
     transport.close()
@@ -80,11 +94,50 @@ async def test_pro_answers_with_its_uuid(gateway: _Gateway) -> None:
     assert gateway.requests == [b"\x0a\x00"]
 
 
+async def test_lost_request(gateway: _Gateway) -> None:
+    """Test that the request gets sent again until the gateway answers."""
+    gateway.answers = [_answer(PRO_RESPONSE)]
+    gateway.ignored = 1
+
+    assert await lan_discovery.async_get_gateway_uuid("127.0.0.1") == MOCK_UUID
+    assert gateway.requests == [b"\x0a\x00", b"\x0a\x00"]
+
+
+async def test_answer_from_another_address(gateway: _Gateway) -> None:
+    """Test that only the queried host's answer counts."""
+    loop = asyncio.get_running_loop()
+    # Linux routes all of 127.0.0.0/8 to the loopback interface
+    stranger, _ = await loop.create_datagram_endpoint(
+        asyncio.DatagramProtocol, local_addr=("127.0.0.2", 0)
+    )
+    gateway.stranger = stranger
+    gateway.answers = [_answer(PRO_RESPONSE)]
+
+    try:
+        assert await lan_discovery.async_get_gateway_uuid("127.0.0.1") == MOCK_UUID
+    finally:
+        stranger.close()
+
+
+@pytest.mark.parametrize("host", ["192.168..1", f"{'a' * 64}.local"])
+async def test_malformed_host(host: str, caplog: pytest.LogCaptureFixture) -> None:
+    """Test that a host the resolver can't encode gives no UUID."""
+    # Home Assistant's test resolver refuses hostnames, so use the real one.
+    # It raises UnicodeError for an empty or a too long label.
+    with (
+        patch("socket.getaddrinfo", real_getaddrinfo),
+        caplog.at_level(logging.DEBUG),
+    ):
+        assert await lan_discovery.async_get_gateway_uuid(host) is None
+
+    assert "did not answer the LAN C discovery: UnicodeEncodeError" in caplog.text
+
+
 async def test_first_answer_counts() -> None:
     """Test that the request keeps its first answer or error."""
     # The socket usually closes before a second datagram gets read, so call the
     # protocol directly
-    protocol = lan_discovery.DiscoveryProtocol(("127.0.0.1", 0))
+    protocol = lan_discovery.DiscoveryProtocol("127.0.0.1")
     protocol.datagram_received(b"first", ("127.0.0.1", 0))
     protocol.datagram_received(b"second", ("127.0.0.1", 0))
     protocol.error_received(OSError("unreachable"))
@@ -124,7 +177,8 @@ async def test_no_answer(gateway: _Gateway, caplog: pytest.LogCaptureFixture) ->
     with caplog.at_level(logging.DEBUG):
         assert await lan_discovery.async_get_gateway_uuid("127.0.0.1") is None
 
-    assert gateway.requests == [b"\x0a\x00"]
+    # The request goes out every `REQUEST_INTERVAL` until the time is up
+    assert gateway.requests == [b"\x0a\x00"] * 4
     assert "did not answer the LAN C discovery: TimeoutError" in caplog.text
 
 

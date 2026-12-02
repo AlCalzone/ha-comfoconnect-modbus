@@ -31,7 +31,7 @@ rules:
   test-before-setup: done
   unique-config-entry:
     status: done
-    comment: A Modbus TCP entry uses the gateway's UUID from the LAN C discovery on UDP port 56747 as its unique ID. Setup adds it to older entries. Modbus RTU entries, and TCP entries of a gateway that doesn't answer the LAN C discovery, have no unique ID. For them the config flow aborts when an entry with the same link exists, which is host and port for Modbus TCP, and serial port and unit ID for Modbus RTU.
+    comment: A Modbus TCP entry uses the gateway's UUID from the LAN C discovery on UDP port 56747 as its unique ID. Setup adds it to older entries in the background. Modbus RTU entries, and TCP entries of a gateway that doesn't answer the LAN C discovery, have no unique ID. For them the config flow aborts when an entry with the same link exists, which is host and port for Modbus TCP, and serial port and unit ID for Modbus RTU.
 
   # Silver
   action-exceptions: done
@@ -54,10 +54,10 @@ rules:
   diagnostics: done
   discovery-update-info:
     status: done
-    comment: DHCP discovery of a known gateway updates the host of its Modbus TCP entry.
+    comment: DHCP discovery of a known gateway updates the host of its Modbus TCP entry when that host is an IP address. A hostname stays.
   discovery:
     status: done
-    comment: The gateway is found through DHCP by its hostname and MAC prefix. Modbus RTU gateways can't be discovered.
+    comment: The gateway is found through DHCP by its hostname and MAC prefix. The discovered card shows when Modbus TCP is off. Modbus RTU gateways can't be discovered.
   docs-data-update: todo
   docs-examples: todo
   docs-known-limitations: todo
@@ -74,7 +74,7 @@ rules:
   icon-translations: done
   reconfiguration-flow:
     status: done
-    comment: The flow rejects a host that answers the LAN C discovery with another UUID than the entry's. A gateway reached over Modbus RTU can't be checked, because RTU has no identifier.
+    comment: The flow rejects a host that answers the LAN C discovery with another UUID than the entry's. A gateway reached over Modbus RTU can't be checked, because RTU has no identifier. An entry that moves to Modbus RTU drops its unique ID.
   repair-issues:
     status: exempt
     comment: This integration has no user-actionable issues to repair.

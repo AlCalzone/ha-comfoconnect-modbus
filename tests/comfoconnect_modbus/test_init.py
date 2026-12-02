@@ -1,5 +1,6 @@
 """Tests for the Zehnder ComfoConnect PRO integration setup."""
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Generator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -34,7 +35,12 @@ from custom_components.comfoconnect_modbus.const import (
     TYPE_SERIAL,
 )
 from homeassistant.components.modbus import async_get_temporary_unit
-from homeassistant.config_entries import SOURCE_USER, ConfigEntryState, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_IGNORE,
+    SOURCE_USER,
+    ConfigEntryState,
+    ConfigFlowResult,
+)
 from homeassistant.const import CONF_DEVICE, CONF_HOST, STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -144,6 +150,7 @@ async def test_setup_adds_the_uuid_to_an_entry_without_one(
     entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     mock_gateway_uuid.assert_called_once_with("192.168.1.100")
     assert entry.state is ConfigEntryState.LOADED
@@ -166,6 +173,7 @@ async def test_setup_keeps_a_uuid_another_entry_has(
     entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     assert entry.state is ConfigEntryState.LOADED
     assert entry.unique_id is None
@@ -195,9 +203,58 @@ async def test_setup_does_not_ask_for_the_uuid(
     entry = MockConfigEntry(domain=DOMAIN, data=data, unique_id=unique_id)
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     assert entry.state is ConfigEntryState.LOADED
     mock_gateway_uuid.assert_not_called()
+
+
+@pytest.mark.usefixtures("mock_get_unit")
+@pytest.mark.parametrize("platforms", [[]])
+async def test_setup_replaces_an_ignored_discovery(
+    hass: HomeAssistant, platforms: list[Platform]
+) -> None:
+    """Test that the entry takes the UUID from an ignored discovery of the gateway."""
+    ignored = MockConfigEntry(
+        domain=DOMAIN, source=SOURCE_IGNORE, data={}, unique_id=MOCK_UUID
+    )
+    ignored.add_to_hass(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert entry.unique_id == MOCK_UUID
+    assert hass.config_entries.async_get_entry(ignored.entry_id) is None
+
+
+@pytest.mark.usefixtures("mock_get_unit")
+@pytest.mark.parametrize("platforms", [[]])
+async def test_setup_does_not_wait_for_the_uuid(
+    hass: HomeAssistant, mock_gateway_uuid: AsyncMock, platforms: list[Platform]
+) -> None:
+    """Test that setup finishes while the gateway's UUID is still unknown."""
+    answer = asyncio.Event()
+
+    async def _wait_for_answer(host: str) -> str:
+        await answer.wait()
+        return MOCK_UUID
+
+    mock_gateway_uuid.side_effect = _wait_for_answer
+    entry = MockConfigEntry(domain=DOMAIN, data=MOCK_ENTRY_DATA)
+    entry.add_to_hass(hass)
+
+    # The timeout fails the test if setup waits for the answer
+    async with asyncio.timeout(5):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.unique_id is None
+
+    answer.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert entry.unique_id == MOCK_UUID
 
 
 async def test_device_info(
