@@ -146,7 +146,7 @@ The fan is named after the device. Its three speeds are the unit's levels: low (
 
 - **Auto** hands the speed to the unit's auto mode.
 - **Away** runs the unit's away function. The fan shows no speed meanwhile.
-- **Boost** runs the fans at high speed for the **Boost duration**. Zehnder's app calls it the party timer. Starting a boost ends away.
+- **Boost** runs the fans at high speed for the **Boost duration**. Zehnder's app calls it the party timer. Starting a boost ends away. Choosing **Boost** again during a running boost starts it over with the full **Boost duration**. The preset list in the dashboard can't do that, because it sends nothing for the preset it already shows. An action or automation can.
 
 Away and boost run on top of auto mode or the chosen speed. When they end, the unit returns to it.
 
