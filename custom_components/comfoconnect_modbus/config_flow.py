@@ -47,6 +47,7 @@ from .const import (
     CONF_PARITY,
     CONF_UNIT_ID,
     DEFAULT_BAUDRATE,
+    DEFAULT_HOST,
     DEFAULT_NAME,
     DEFAULT_PARITY,
     DEFAULT_PORT,
@@ -203,11 +204,13 @@ class ComfoConnectProConfigFlow(ConfigFlow, domain=DOMAIN):
                 await self._async_abort_if_configured(data)
                 return self.async_create_entry(title=DEFAULT_NAME, data=data)
 
+        suggested = _suggested(user_input)
+        if user_input is None and connection_type == TYPE_TCP:
+            # The gateway answers to this mDNS name out of the box
+            suggested = {CONF_HOST: DEFAULT_HOST}
         return self.async_show_form(
             step_id=connection_type,
-            data_schema=self.add_suggested_values_to_schema(
-                schema, _suggested(user_input)
-            ),
+            data_schema=self.add_suggested_values_to_schema(schema, suggested),
             errors=errors,
             description_placeholders=description_placeholders,
         )
