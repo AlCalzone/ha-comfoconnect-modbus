@@ -50,7 +50,7 @@ Once the repository is in the catalog, the first badge at the top of this page o
 
 The settings:
 
-- **Host** (Modbus TCP): the hostname or IP address of the gateway.
+- **Host** (Modbus TCP): the hostname or IP address of the gateway. The form suggests the gateway's default hostname `comfoconnectpro.local`. If Home Assistant can't resolve it, enter the IP address from the gateway's **Network** page.
 - **Port** (Modbus TCP): the Modbus TCP port. The gateway uses `502`.
 - **Serial port** (Modbus RTU): the serial port wired to the gateway's RS-485 terminals. Ports shared over the network by a serial proxy, such as an ESPHome device, are listed too.
 - **Baud rate** (Modbus RTU): the baud rate set on the gateway. The default is 19200.

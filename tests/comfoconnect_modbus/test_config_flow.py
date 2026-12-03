@@ -26,6 +26,7 @@ from custom_components.comfoconnect_modbus.const import (
     CONF_BAUDRATE,
     CONF_PARITY,
     CONF_UNIT_ID,
+    DEFAULT_HOST,
     DEFAULT_NAME,
     DOMAIN,
     TYPE_SERIAL,
@@ -177,6 +178,21 @@ async def test_user_step_success(
     assert result["data"] == expected_data
     assert result["result"].unique_id == unique_id
     assert len(mock_setup_entry.mock_calls) == 1
+
+
+async def test_tcp_step_suggests_the_default_hostname(hass: HomeAssistant) -> None:
+    """Test that the TCP form suggests the gateway's default hostname."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": TYPE_TCP}
+    )
+
+    assert (
+        get_schema_suggested_value(result["data_schema"].schema, CONF_HOST)
+        == DEFAULT_HOST
+    )
 
 
 async def test_user_step_asks_the_entered_host_for_its_uuid(

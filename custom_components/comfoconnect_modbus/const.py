@@ -8,6 +8,7 @@ MODEL = "ComfoConnect PRO"
 
 DEFAULT_NAME = "ComfoAir"
 DEFAULT_BAUDRATE = 19200
+DEFAULT_HOST = "comfoconnectpro.local"
 DEFAULT_PARITY = "even"
 DEFAULT_PORT = 502
 DEFAULT_UNIT_ID = 1
