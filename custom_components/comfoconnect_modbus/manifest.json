@@ -13,5 +13,5 @@
   "loggers": ["comfoconnect_pro_modbus", "modbus_connection", "tmodbus"],
   "quality_scale": "platinum",
   "requirements": ["comfoconnect-pro-modbus==0.1.0"],
-  "version": "1.0.0"
+  "version": "1.0.1"
 }
