@@ -34,13 +34,14 @@ These are not supported:
 
 ## Installation
 
-The integration is not in the Marketplace catalog yet. Add this repository to the Marketplace as a custom repository:
+1. Click the first badge at the top of this page. It opens the integration in your Marketplace. You can also search the Marketplace (or HACS) for **Zehnder ComfoConnect PRO**.
+2. Download it and restart Home Assistant.
+
+If the integration doesn't show up in the search, add this repository as a custom repository:
 
 1. Open the menu in the top right corner of the Marketplace (or of HACS) and choose **Custom repositories**.
 2. Add `https://github.com/AlCalzone/ha-comfoconnect-modbus` with the type **Integration**.
 3. Find **Zehnder ComfoConnect PRO**, download it, and restart Home Assistant.
-
-Once the repository is in the catalog, the first badge at the top of this page opens it in your Marketplace.
 
 ## Configuration
 
